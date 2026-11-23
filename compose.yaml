@@ -1,0 +1,49 @@
+# 기본: docker compose up 하면 db, web, worker 가 뜬다.
+# 외부 Postgres 를 쓰려면 .env 에 DATABASE_URL 을 넣고
+#   docker compose up --no-deps web worker
+# 로 내장 db 없이 띄운다.
+x-app: &app
+  build: .
+  image: xeolens:local
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: ${DATABASE_URL:-postgres://xeolens:xeolens@db:5432/xeolens}
+  depends_on:
+    db:
+      condition: service_healthy
+      required: false
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: xeolens
+      POSTGRES_PASSWORD: xeolens
+      POSTGRES_DB: xeolens
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xeolens -d xeolens"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    <<: *app
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://xeolens:xeolens@db:5432/xeolens}
+      # 컨테이너 안은 항상 3000. PORT 는 호스트 쪽 포트만 바꾼다.
+      PORT: "3000"
+    ports:
+      - "${PORT:-3000}:3000"
+
+  worker:
+    <<: *app
+    command: ["sh", "-c", "node_modules/.bin/tsx src/db/migrate.ts && exec node_modules/.bin/tsx src/worker/index.ts"]
+
+volumes:
+  db-data:

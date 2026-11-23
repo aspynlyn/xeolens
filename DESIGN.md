@@ -1,0 +1,157 @@
+# xeolens 설계 v1
+
+AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 인용하는지 정기적으로 재는 셀프호스팅 오픈소스 도구.
+
+- 상태: 1단계(뼈대) 진행 중 (2026-11-23)
+- 이름 `xeolens`: xEO(SEO·GEO·AEO 등 모든 *EO) + lens. 2026-11-23 확정, npm·GitHub 에 같은 이름 없음 확인.
+- 라이선스: MIT (잠정)
+
+## 0. 배경
+
+- 목표 사용감: `docker compose up` 하면 뜨고, 브라우저에서 API 키를 넣으면 분석이 나온다.
+- SEO·GEO 지표는 어느 도구나 비슷하다. 이 도구는 AEO(AI 답변 추적)에 집중한다.
+- 셀프호스팅이라 답변 원문과 지표가 내 DB 에 남는다. 판정 규칙과 계산식은 공개돼 있다.
+
+## 1. 원칙
+
+- 다른 서비스의 화면·API 를 긁거나 역설계하지 않는다. 다른 제품의 문구, 화면 디자인, 수치, 결과물을 코드·문서·시드 데이터에 넣지 않는다.
+- 지표 정의, 계산식, 화면 구성, 문구는 모두 새로 만든다.
+- 실제 회사의 질문·경쟁사·수집 결과를 레포에 넣지 않는다. 예시는 가상의 이름을 쓴다.
+
+## 2. 범위
+
+### v1에 넣는 것
+- 등록한 질문을 3개 플랫폼 API에 정기적으로 묻고 답변을 저장
+- 답변에서 브랜드 언급과 인용 출처 추출
+- 지표 계산(SQL 뷰)과 읽기 전용 HTTP API
+- 단순한 자체 UI: 설정, 질문 관리, 개요, 질문별, 인용, 태그 사분면, 실행 이력
+
+### v1에서 빼는 것
+- SEO·GEO 사이트 진단 체크리스트
+- LLM 이 써 주는 개선 제안
+- pgvector, 임베딩 (v2 후보: 비슷한 질문 묶어 태그 추천, 같은 질문의 답변 변화량, 경쟁사 인용 페이지와 비슷한 우리 페이지 찾기). 답변 원문을 다 저장하므로 나중에 채워 넣을 수 있다.
+- 구글 AI 개요, 네이버 AI 브리핑 수집. 공식 API 가 없어 외부 SERP API 나 직접 크롤링이 필요하다. 지원 업체·가격·약관을 조사한 뒤 v2 에서 다시 본다(2026-11-23 보류).
+- 다른 DB(SQLite·MySQL) 지원
+- 다중 사용자, 로그인 (v1은 단일 워크스페이스, API는 토큰)
+
+## 3. 수집
+
+공식 API만 쓴다. 웹 검색(그라운딩)을 켠 상태로 묻는다.
+
+| 플랫폼 | 호출 | 인용을 얻는 곳 |
+|---|---|---|
+| ChatGPT | OpenAI Responses API + `web_search` 도구 | 답변 텍스트의 `url_citation` 주석 |
+| Gemini | Gemini API + Google Search grounding | `groundingMetadata` 의 출처 목록. 주소가 리다이렉트 URL 이라 실제 URL 로 풀어서 저장 |
+| Perplexity | Sonar API | 응답의 인용·검색 결과 목록 |
+
+필드 이름은 구현 전에 각 공식 문서에서 다시 확인한다. 모델 이름은 설정값으로 둔다.
+
+- **근사치라는 점을 화면에 쓴다.** API 답변은 사람이 앱에서 받는 답변과 같지 않다. 이 도구가 재는 건 "같은 질문을 API로 했을 때의 노출"이다.
+- **표본**: 같은 질문도 매번 답이 다르다. 실행 한 번에 질문 x 플랫폼마다 N번(기본 3) 묻는다. 지표 옆에 표본 수를 같이 보여준다.
+- **실패는 크게**: 호출이 실패하면 `answers.error` 에 남기고, 그 실행을 `partial`/`failed` 로 표시한다. 빠진 값을 0으로 채우지 않는다(null + 불완전 표시).
+- **비용 미리보기**: 설정 화면에 "1회 실행 = API 호출 몇 번"(질문 수 x 플랫폼 수 x N)을 보여준다.
+- **주기**: 기본 주 1회. 설정으로 바꾼다. 수동 실행 버튼도 둔다.
+
+## 4. 판정 규칙 (결정적)
+
+같은 답변이면 언제 다시 돌려도 결과가 같아야 한다. 그래서 언급 판정에 LLM 을 쓰지 않는다.
+
+- **브랜드 언급**: 브랜드별 별칭 목록으로 문자열 매칭. 대소문자·공백·전각 문자는 정규화한 뒤 비교한다.
+- **첫 등장 위치**: 답변 안에서 그 브랜드 별칭이 처음 나온 글자 위치.
+- **순위**: 한 답변 안에서 언급된 브랜드를 첫 등장 위치 순으로 1, 2, 3...
+- **인용 도메인**: URL 에서 호스트를 뽑고 `www.` 를 떼어 정규화. 브랜드의 도메인 목록과 맞으면 그 브랜드로 묶는다.
+- **도메인 유형**: 자사 / 경쟁사 / 매체 / 소셜 / 커머스 / 기타. 자사·경쟁사는 브랜드 설정에서, 나머지는 `domain_labels`(사용자 지정 + 기본 목록)에서 정한다.
+
+## 5. 지표
+
+모두 기간과 플랫폼으로 거를 수 있다. "통합" 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐서 계산한다.
+
+| 지표 | 정의 |
+|---|---|
+| 노출률 | 우리 브랜드가 언급된 답변 수 / 전체 성공 답변 수 |
+| 언급 점유율 | 우리 브랜드 언급 수 / 추적 중인 모든 브랜드 언급 수 |
+| 평균 언급 순위 | 우리 브랜드가 언급된 답변에서의 순위 평균 |
+| 자사 인용 비중 | 자사 도메인 인용 수 / 전체 인용 수 |
+| 경쟁사만 인용된 질문 | 경쟁사 도메인은 인용됐는데 자사 도메인은 한 번도 없는 질문 |
+| 태그 사분면 | 태그별 (노출률, 자사 인용 비중). 전체 값을 기준선으로 네 칸 |
+| 질문별 1위 브랜드 | 그 질문 답변들에서 언급 수가 가장 많은 브랜드 |
+
+## 6. 데이터 구조 (Postgres)
+
+Postgres 만 지원한다. 확장 없이 기본 Postgres 로 돈다.
+
+```
+brands        id, name, is_own bool, aliases text[], domains text[], created_at
+prompts       id, text, tags text[], active bool, created_at
+runs          id, trigger ('schedule'|'manual'), status ('running'|'ok'|'partial'|'failed'),
+              started_at, finished_at, error, planned_calls int, done_calls int
+answers       id, run_id, prompt_id, platform, model, sample_no,
+              text, raw jsonb, error, latency_ms, created_at
+mentions      answer_id, brand_id, first_offset int, rank int
+citations     answer_id, url, domain, title, position int
+domain_labels domain (pk), type
+settings      key (pk), value, encrypted bool
+```
+
+- API 키는 `settings` 에 `APP_SECRET` 으로 암호화(AES-256-GCM)해 저장한다. 환경 변수로 주면 그쪽을 우선한다.
+- 지표는 SQL 뷰로 둔다(`v_answer_flags`, `v_overview`, `v_prompt_platform`, `v_citation_domains` 등). API 와 UI 는 뷰만 읽는다.
+- 마이그레이션은 Drizzle 로 관리하고 컨테이너 시작 때 적용한다.
+  - 왜 Drizzle: 별도 쿼리 엔진 없는 순수 TS 라 이미지가 작고, 스키마 파일이 곧 행 타입이며, 마이그레이션이 평범한 SQL 파일로 남는다.
+  - 테이블은 Drizzle 스키마에서 `drizzle-kit generate` 로 만든다.
+  - 뷰는 `drizzle-kit generate --custom` 으로 빈 마이그레이션을 만들고 `CREATE OR REPLACE VIEW` 를 손으로 쓴다. drizzle-kit 의 뷰 비교가 테이블만큼 믿을 만하지 않아서다. 마이그레이션 체인은 하나로 유지한다.
+- 외래 키 삭제는 CASCADE 를 쓰지 않는다. 질문·브랜드는 지우지 않고 `active=false` 로 끈다(과거 지표가 바뀌지 않게).
+
+## 7. 읽기 전용 API
+
+다른 앱(예: 사내 어드민)이 DB 를 직접 읽지 않고 이 API 로 숫자를 가져가게 한다. 그래야 안쪽 표 구조를 바꿔도 밖이 안 깨진다.
+
+- 인증: `Authorization: Bearer <API_TOKEN>`
+- 버전: `/api/v1/...`. 응답 모양을 바꿀 땐 필드 추가만 하고, 빼거나 바꿀 땐 v2 를 연다.
+- 엔드포인트(초안): `GET /api/v1/overview`, `/prompts`, `/prompts/:id`, `/citations`, `/tags`, `/runs`
+- 공통 쿼리: `from`, `to`, `platform`
+- 응답 타입은 npm 패키지(`@xeolens/types`)로 낸다. 자체 UI 도 같은 API 를 쓴다.
+
+## 8. 스택과 실행
+
+- Next.js(App Router) + TypeScript strict + Drizzle + Postgres
+- 이미지 하나, 역할 둘: `web`(화면 + API), `worker`(스케줄 수집)
+- `docker compose up` 하면 `db`, `web`, `worker` 가 뜬다.
+- `DATABASE_URL` 을 주면 내장 `db` 없이 외부 Postgres 에 붙는다. `docker compose up --no-deps web worker` 로 띄운다. (profile 로 `db` 를 끄면 `.env` 없이 `docker compose up` 했을 때 db 가 안 떠서 이 방식으로 바꿨다.)
+- 마이그레이션은 web·worker 가 시작할 때마다 돌린다. advisory lock 으로 동시에 돌아도 한쪽만 적용한다.
+- 포트는 `PORT`(호스트 쪽), 기본 3000. 컨테이너 안은 항상 3000.
+
+환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능)
+
+## 9. 화면 (자체 UI)
+
+1. 처음 설정: API 키 3개, 우리 브랜드·별칭·도메인, 경쟁사
+2. 질문 관리: 추가·끄기, 태그
+3. 개요: 지표 카드, 플랫폼별 노출률, 주간 추이
+4. 질문별: 질문 x 플랫폼 노출률, 1위 브랜드, 인용 수. 누르면 답변 원문과 인용 목록
+5. 인용: 도메인 순위, 유형별 비중, 경쟁사만 인용된 질문
+6. 태그 사분면
+7. 실행 이력: 상태, 오류, 다시 실행
+
+디자인은 새로 만든다. 다른 제품 화면을 참고 이미지로도 레포에 두지 않는다.
+
+## 10. 진행 순서
+
+단계마다 결과를 보여주고 승인받은 뒤 다음으로 간다. 커밋은 물어보고 한다.
+
+1. 뼈대: package.json, compose, Dockerfile, Drizzle 스키마와 첫 마이그레이션, 빈 화면, `.env.example`
+2. 수집기 3개 + worker + 실행 이력 + 판정 규칙(단위 테스트 포함)
+3. 지표 뷰 + 읽기 API + 화면
+4. README(설치·비용 안내·한계), LICENSE, GitHub 공개(허락 후)
+
+## 11. 다른 시스템에 붙이기
+
+- 운영 DB 와 섞지 않는다. 이 도구 전용 DB(또는 전용 스키마)와 전용 롤을 만들어 `DATABASE_URL` 로 준다. 다른 서비스의 마이그레이션 체인과 섞지 않는다.
+- 사내 어드민에서 보기·설정을 하려면 어드민 서버가 쓰기 토큰으로 `/api/v1` 를 부른다. 어드민이 이 도구의 DB 를 직접 읽지 않는다(표 구조가 바뀌어도 어드민이 깨지지 않게).
+- 정기 실행을 외부 스케줄러(예: Kubernetes CronJob)로 돌리려면 `SCHEDULE_INTERVAL_HOURS=0` 으로 내부 예약을 끄고 `POST /api/v1/runs?trigger=schedule` 을 부른다.
+- API 키는 환경 변수(운영은 시크릿 관리 도구)로 넣는다.
+
+## 12. 열린 질문
+
+- 플랫폼별 모델 기본값
+- `APP_SECRET` 이 없을 때: 지금은 compose 가 없어도 뜬다. 키를 저장하는 순간(3단계 설정 화면) 막을지, 첫 실행 때 볼륨에 자동 생성할지 정해야 한다.
+- 스케줄러: worker 안의 cron 라이브러리로 할지, 외부 cron(K8s CronJob)이 `POST /api/v1/runs` 를 부르게 할지.
