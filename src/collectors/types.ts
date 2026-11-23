@@ -83,3 +83,18 @@ export function arr(v: unknown): unknown[] {
 export function str(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
 }
+
+/**
+ * 한 답변 안에서 같은 URL 은 한 번만 남긴다. 자리는 처음 나온 곳, 제목이 비었으면 뒤에 나온 제목으로 채운다.
+ * Gemini 처럼 같은 출처를 여러 번 돌려주는 경우 인용 수가 부풀지 않게 한다.
+ * URL 문자열이 정확히 같을 때만 합친다.
+ */
+export function dedupeCitations(citations: readonly CollectedCitation[]): CollectedCitation[] {
+  const seen = new Map<string, CollectedCitation>();
+  for (const c of citations) {
+    const prev = seen.get(c.url);
+    if (!prev) seen.set(c.url, { ...c });
+    else if (prev.title === null && c.title !== null) prev.title = c.title;
+  }
+  return [...seen.values()];
+}

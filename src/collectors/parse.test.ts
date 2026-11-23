@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseGemini, parseOpenAI, parsePerplexity } from "./index";
+import { dedupeCitations } from "./types";
 
 describe("parseOpenAI", () => {
   it("message 의 output_text 와 url_citation 을 모은다", () => {
@@ -90,5 +91,21 @@ describe("parsePerplexity", () => {
       ],
     };
     assert.deepEqual(parsePerplexity(json).citations, [{ url: "https://z.test", title: "Z" }]);
+  });
+});
+
+describe("dedupeCitations", () => {
+  it("같은 URL 은 처음 자리 하나만, 빈 제목은 뒤 제목으로 채운다", () => {
+    const r = dedupeCitations([
+      { url: "https://a.test/1", title: null },
+      { url: "https://b.test", title: "B" },
+      { url: "https://a.test/1", title: "A" },
+      { url: "https://a.test/2", title: "A2" },
+    ]);
+    assert.deepEqual(r, [
+      { url: "https://a.test/1", title: "A" },
+      { url: "https://b.test", title: "B" },
+      { url: "https://a.test/2", title: "A2" },
+    ]);
   });
 });

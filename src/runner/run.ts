@@ -2,7 +2,7 @@
 // 실패는 answers.error 와 runs.status(partial/failed)로 남긴다. 빠진 값을 0 으로 채우지 않는다.
 import { eq, sql } from "drizzle-orm";
 import { COLLECTORS } from "../collectors";
-import { CollectError, redact } from "../collectors/types";
+import { CollectError, dedupeCitations, redact } from "../collectors/types";
 import { getDb } from "../db/client";
 import { answers, brands, citations, mentions, prompts, runs } from "../db/schema";
 import { domainOf } from "../judge/domains";
@@ -117,7 +117,7 @@ async function runTask(
         const found = findMentions(result.text, brandAliases);
         if (found.length) await tx.insert(mentions).values(found.map((m) => ({ answerId: row.id, ...m })));
 
-        const cites = result.citations.map((c, i) => ({
+        const cites = dedupeCitations(result.citations).map((c, i) => ({
           answerId: row.id,
           position: i + 1,
           url: c.url,
