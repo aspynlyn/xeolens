@@ -2,7 +2,7 @@
 
 AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 인용하는지 정기적으로 재는 셀프호스팅 오픈소스 도구.
 
-- 상태: 1단계(뼈대) 진행 중 (2026-11-23)
+- 상태: 2단계(수집기·worker·판정) 완료, 3단계 전 (2026-11-23)
 - 이름 `xeolens`: xEO(SEO·GEO·AEO 등 모든 *EO) + lens. 2026-11-23 확정, npm·GitHub 에 같은 이름 없음 확인.
 - 라이선스: MIT (잠정)
 
@@ -38,26 +38,33 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 
 공식 API만 쓴다. 웹 검색(그라운딩)을 켠 상태로 묻는다.
 
-| 플랫폼 | 호출 | 인용을 얻는 곳 |
-|---|---|---|
-| ChatGPT | OpenAI Responses API + `web_search` 도구 | 답변 텍스트의 `url_citation` 주석 |
-| Gemini | Gemini API + Google Search grounding | `groundingMetadata` 의 출처 목록. 주소가 리다이렉트 URL 이라 실제 URL 로 풀어서 저장 |
-| Perplexity | Sonar API | 응답의 인용·검색 결과 목록 |
+| 플랫폼 | 호출 | 인용을 얻는 곳 | 기본 모델 |
+|---|---|---|---|
+| ChatGPT | `POST /v1/responses` + `{"type":"web_search"}` | `output[].content[].annotations` 의 `url_citation` | `gpt-6-luna` |
+| Gemini | `generateContent` + `{"google_search":{}}` | `groundingMetadata.groundingChunks[].web`. 주소가 리다이렉트 URL 이라 실제 URL 로 풀어서 저장(못 풀면 원래 주소 그대로) | `gemini-3.5-flash-lite` |
+| Perplexity | `POST /v1/agent` + `{"type":"web_search"}`, `effort` | 본문 표시 `[1]`·`[web:1]` 가 가리키는 `search_results`. 검색만 하고 인용 안 한 결과는 넣지 않는다 | effort `fast` |
 
-필드 이름은 구현 전에 각 공식 문서에서 다시 확인한다. 모델 이름은 설정값으로 둔다.
+- 필드와 모델은 2026-11-23 공식 문서로 확인했다. Perplexity 는 Sonar Chat Completions 지원이 2026-09-27 끝나 Agent API 로 바꿨다.
+- 모델은 환경 변수(`OPENAI_MODEL` 등) > 설정(`model.<플랫폼>`) > 기본값 순으로 정한다.
+- 일시 오류(429, 5xx, 네트워크)는 한 번 더 시도한다. 호출 하나의 제한 시간은 120초.
+- `*_BASE_URL` 로 주소를 바꿀 수 있다(프록시, 개발용 `scripts/fake-ai-server.ts`).
 
 - **근사치라는 점을 화면에 쓴다.** API 답변은 사람이 앱에서 받는 답변과 같지 않다. 이 도구가 재는 건 "같은 질문을 API로 했을 때의 노출"이다.
 - **표본**: 같은 질문도 매번 답이 다르다. 실행 한 번에 질문 x 플랫폼마다 N번(기본 3) 묻는다. 지표 옆에 표본 수를 같이 보여준다.
 - **실패는 크게**: 호출이 실패하면 `answers.error` 에 남기고, 그 실행을 `partial`/`failed` 로 표시한다. 빠진 값을 0으로 채우지 않는다(null + 불완전 표시).
 - **비용 미리보기**: 설정 화면에 "1회 실행 = API 호출 몇 번"(질문 수 x 플랫폼 수 x N)을 보여준다.
-- **주기**: 기본 주 1회. 설정으로 바꾼다. 수동 실행 버튼도 둔다.
+- **주기**: 기본 주 1회(`SCHEDULE_INTERVAL_HOURS`, 0 이면 끔). 수동 실행 버튼도 둔다.
+- **실행 큐**: 실행 요청은 `runs` 에 `queued` 로 들어가고, worker 가 하나씩 가져가 처리한다. 정기 실행, 수동 버튼, 외부 cron(`POST /api/v1/runs`, 3단계) 모두 같은 길을 탄다. worker 가 죽어 `running` 으로 남은 실행은 다음 시작 때 `failed` 로 닫는다.
+- **다시 판정**: 별칭을 고친 뒤 `pnpm cli rejudge` 로 저장된 답변 전체의 언급을 다시 계산한다.
 
 ## 4. 판정 규칙 (결정적)
 
 같은 답변이면 언제 다시 돌려도 결과가 같아야 한다. 그래서 언급 판정에 LLM 을 쓰지 않는다.
 
 - **브랜드 언급**: 브랜드별 별칭 목록으로 문자열 매칭. 대소문자·공백·전각 문자는 정규화한 뒤 비교한다.
-- **첫 등장 위치**: 답변 안에서 그 브랜드 별칭이 처음 나온 글자 위치.
+- **첫 등장 위치**: 정규화한 답변 안에서 그 브랜드 별칭이 처음 나온 글자 위치.
+- **경계**: 영문·숫자 별칭은 단어 경계를 본다("lg" 가 "blog" 에서 안 잡히게). 한글 별칭은 조사가 붙으므로 경계를 보지 않는다.
+- **겹침**: 별칭끼리 겹치면 더 긴 쪽이 그 자리를 가져간다.
 - **순위**: 한 답변 안에서 언급된 브랜드를 첫 등장 위치 순으로 1, 2, 3...
 - **인용 도메인**: URL 에서 호스트를 뽑고 `www.` 를 떼어 정규화. 브랜드의 도메인 목록과 맞으면 그 브랜드로 묶는다.
 - **도메인 유형**: 자사 / 경쟁사 / 매체 / 소셜 / 커머스 / 기타. 자사·경쟁사는 브랜드 설정에서, 나머지는 `domain_labels`(사용자 지정 + 기본 목록)에서 정한다.
@@ -152,6 +159,4 @@ settings      key (pk), value, encrypted bool
 
 ## 12. 열린 질문
 
-- 플랫폼별 모델 기본값
 - `APP_SECRET` 이 없을 때: 지금은 compose 가 없어도 뜬다. 키를 저장하는 순간(3단계 설정 화면) 막을지, 첫 실행 때 볼륨에 자동 생성할지 정해야 한다.
-- 스케줄러: worker 안의 cron 라이브러리로 할지, 외부 cron(K8s CronJob)이 `POST /api/v1/runs` 를 부르게 할지.

@@ -12,7 +12,9 @@
     "worker": "tsx src/worker/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "cli": "tsx src/cli.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

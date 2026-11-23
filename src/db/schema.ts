@@ -19,7 +19,8 @@ export const PLATFORMS = ["chatgpt", "gemini", "perplexity"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const RUN_TRIGGERS = ["schedule", "manual"] as const;
-export const RUN_STATUSES = ["running", "ok", "partial", "failed"] as const;
+// queued: 실행 요청만 들어온 상태. worker 가 하나씩 가져가 running 으로 바꾼다.
+export const RUN_STATUSES = ["queued", "running", "ok", "partial", "failed"] as const;
 
 // 자사·경쟁사는 brands 에서 정하므로 여기엔 나머지 유형만 둔다.
 export const DOMAIN_TYPES = ["media", "social", "commerce", "other"] as const;
@@ -53,7 +54,7 @@ export const runs = pgTable(
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     trigger: text("trigger").notNull(),
-    status: text("status").notNull().default("running"),
+    status: text("status").notNull().default("queued"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     error: text("error"),
