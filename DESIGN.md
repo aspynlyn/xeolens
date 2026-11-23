@@ -2,7 +2,7 @@
 
 AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 인용하는지 정기적으로 재는 셀프호스팅 오픈소스 도구.
 
-- 상태: 2단계(수집기·worker·판정) 완료, 3단계 전 (2026-11-23)
+- 상태: 3단계(지표 뷰·읽기 API·화면) 완료, 4단계 전 (2026-11-23)
 - 이름 `xeolens`: xEO(SEO·GEO·AEO 등 모든 *EO) + lens. 2026-11-23 확정, npm·GitHub 에 같은 이름 없음 확인.
 - 라이선스: MIT (잠정)
 
@@ -73,6 +73,10 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 
 모두 기간과 플랫폼으로 거를 수 있다. "통합" 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐서 계산한다.
 
+- 분모가 0 이면 값은 null(화면에는 "–")이다. 0 과 구분한다.
+- 지표마다 표본(성공 답변 수)과 실패 수를 같이 낸다. 실패가 있으면 "불완전"으로 표시한다.
+- 개요는 같은 길이의 직전 기간 값도 같이 낸다(예: 지난 7일 vs 그 전 7일).
+
 | 지표 | 정의 |
 |---|---|
 | 노출률 | 우리 브랜드가 언급된 답변 수 / 전체 성공 답변 수 |
@@ -101,7 +105,13 @@ settings      key (pk), value, encrypted bool
 ```
 
 - API 키는 `settings` 에 `APP_SECRET` 으로 암호화(AES-256-GCM)해 저장한다. 환경 변수로 주면 그쪽을 우선한다.
-- 지표는 SQL 뷰로 둔다(`v_answer_flags`, `v_overview`, `v_prompt_platform`, `v_citation_domains` 등). API 와 UI 는 뷰만 읽는다.
+- 지표는 SQL 뷰로 둔다. 뷰는 행 단위 판정까지만 하고, 기간·플랫폼 필터와 집계는 조회 쪽(`src/metrics/queries.ts`)에서 한다. API 와 UI 는 이 뷰만 읽는다.
+  - `v_brand_domains`: 켜진 브랜드의 도메인을 정규화해 펼친 것
+  - `v_citations`: 인용마다 유형(own/competitor/media/social/commerce/other)과 브랜드. 브랜드 도메인 > `domain_labels` > other, 하위 도메인 포함, 가장 긴 도메인이 이긴다
+  - `v_mentions`: 언급마다 브랜드 이름·자사 여부. 꺼진 브랜드는 뺀다
+  - `v_answer_flags`: 답변마다 성공 여부, 자사 언급 여부·순위, 언급 수, 인용 수(자사·경쟁사)
+  - 함수 `xeolens_norm_domain`, `xeolens_domain_matches` (확장 아님, 일반 SQL 함수)
+- `domain_labels` 에는 흔한 소셜·커머스·매체 도메인 기본 목록을 넣어 둔다. 사용자가 바꾸거나 더할 수 있다.
 - 마이그레이션은 Drizzle 로 관리하고 컨테이너 시작 때 적용한다.
   - 왜 Drizzle: 별도 쿼리 엔진 없는 순수 TS 라 이미지가 작고, 스키마 파일이 곧 행 타입이며, 마이그레이션이 평범한 SQL 파일로 남는다.
   - 테이블은 Drizzle 스키마에서 `drizzle-kit generate` 로 만든다.
@@ -112,11 +122,13 @@ settings      key (pk), value, encrypted bool
 
 다른 앱(예: 사내 어드민)이 DB 를 직접 읽지 않고 이 API 로 숫자를 가져가게 한다. 그래야 안쪽 표 구조를 바꿔도 밖이 안 깨진다.
 
-- 인증: `Authorization: Bearer <API_TOKEN>`
+- 인증: `Authorization: Bearer <API_TOKEN>`. `API_TOKEN` 이 없으면 API 를 열지 않고 503 을 준다.
 - 버전: `/api/v1/...`. 응답 모양을 바꿀 땐 필드 추가만 하고, 빼거나 바꿀 땐 v2 를 연다.
-- 엔드포인트(초안): `GET /api/v1/overview`, `/prompts`, `/prompts/:id`, `/citations`, `/tags`, `/runs`
-- 공통 쿼리: `from`, `to`, `platform`
-- 응답 타입은 npm 패키지(`@xeolens/types`)로 낸다. 자체 UI 도 같은 API 를 쓴다.
+- 엔드포인트: `GET /api/v1/overview`, `/prompts`, `/prompts/:id`, `/citations`, `/tags`, `/runs?limit=`
+- 실행 요청: `POST /api/v1/runs` (외부 cron 은 `?trigger=schedule`)
+- 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함, 서버 `TZ` 기준), `platform`. 기본은 최근 7일. 잘못된 값은 400.
+- 응답 타입은 `src/metrics/types.ts` 에 있고, 4단계에서 npm 패키지(`@xeolens/types`)로 낸다.
+- 자체 UI 는 HTTP 를 거치지 않고 API 와 같은 조회 함수(`src/metrics/queries.ts`)를 직접 부른다. 숫자는 늘 같다.
 
 ## 8. 스택과 실행
 
@@ -141,6 +153,10 @@ settings      key (pk), value, encrypted bool
 
 디자인은 새로 만든다. 다른 제품 화면을 참고 이미지로도 레포에 두지 않는다.
 
+- v1 은 로그인이 없다. 화면에서 키·브랜드·질문을 바꿀 수 있으므로 공개망에 그대로 열지 않는다(사내망, VPN, 앞단 인증 뒤에 둔다).
+- API 키는 화면에 다시 보여주지 않는다. 어디서 읽는지(환경 변수·저장됨·없음)만 보여준다.
+- `APP_SECRET` 이 없거나 32자보다 짧으면 화면에서 키 저장을 막고 이유를 띄운다. 환경 변수로 준 키는 그대로 쓴다.
+
 ## 10. 진행 순서
 
 단계마다 결과를 보여주고 승인받은 뒤 다음으로 간다. 커밋은 물어보고 한다.
@@ -159,4 +175,4 @@ settings      key (pk), value, encrypted bool
 
 ## 12. 열린 질문
 
-- `APP_SECRET` 이 없을 때: 지금은 compose 가 없어도 뜬다. 키를 저장하는 순간(3단계 설정 화면) 막을지, 첫 실행 때 볼륨에 자동 생성할지 정해야 한다.
+- 없음

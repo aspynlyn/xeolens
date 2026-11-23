@@ -104,3 +104,43 @@ export async function saveSetting(key: string, value: string, secret: boolean): 
     .values({ key, value: stored, encrypted: secret })
     .onConflictDoUpdate({ target: settings.key, set: { value: stored, encrypted: secret } });
 }
+
+export type SettingsView = {
+  appSecretOk: boolean;
+  platforms: {
+    platform: Platform;
+    /** 키를 어디서 읽는지. 키 값은 화면에 내보내지 않는다 */
+    keySource: "env" | "saved" | "none";
+    model: string;
+    modelSource: "env" | "saved" | "default";
+  }[];
+  samples: number;
+  intervalHours: number;
+  envOverrides: { samples: boolean; interval: boolean };
+};
+
+export async function loadSettingsView(env = process.env): Promise<SettingsView> {
+  const rows = await loadSettingRows();
+  const platforms = (Object.keys(API_KEY_ENV) as Platform[]).map((platform) => {
+    const envModel = env[MODEL_ENV[platform]];
+    const savedModel = rows.get(`model.${platform}`)?.value;
+    return {
+      platform,
+      keySource: env[API_KEY_ENV[platform]] ? ("env" as const) : rows.has(`api_key.${platform}`) ? ("saved" as const) : ("none" as const),
+      model: envModel || savedModel || DEFAULT_MODELS[platform],
+      modelSource: envModel ? ("env" as const) : savedModel ? ("saved" as const) : ("default" as const),
+    };
+  });
+  return {
+    appSecretOk: (env.APP_SECRET?.length ?? 0) >= 32,
+    platforms,
+    samples: positiveInt(env.SAMPLES_PER_PROMPT ?? rowValue(rows, "samples_per_prompt"), DEFAULT_SAMPLES, "samples_per_prompt"),
+    intervalHours: positiveInt(
+      env.SCHEDULE_INTERVAL_HOURS ?? rowValue(rows, "schedule_interval_hours"),
+      DEFAULT_INTERVAL_HOURS,
+      "schedule_interval_hours",
+      true,
+    ),
+    envOverrides: { samples: !!env.SAMPLES_PER_PROMPT, interval: !!env.SCHEDULE_INTERVAL_HOURS },
+  };
+}

@@ -1,5 +1,172 @@
-import { Placeholder } from "../placeholder";
+import { asc, desc, eq } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { brands, DOMAIN_TYPES, domainLabels, prompts } from "@/db/schema";
+import { loadSettingsView } from "@/settings";
+import {
+  deleteApiKey,
+  deleteDomainLabel,
+  saveApiKey,
+  saveBrand,
+  saveDomainLabel,
+  saveRunSettings,
+  setBrandActive,
+} from "../actions";
+import { PLATFORM_LABEL, TYPE_LABEL } from "../format";
+import { ActionForm } from "../ui";
 
-export default function Page() {
-  return <Placeholder href="/setup" />;
+export const dynamic = "force-dynamic";
+
+const KEY_SOURCE = { env: "환경 변수", saved: "저장됨(암호화)", none: "없음" } as const;
+const MODEL_SOURCE = { env: "환경 변수", saved: "저장값", default: "기본값" } as const;
+
+export default async function SetupPage() {
+  const { db } = getDb();
+  const [view, brandRows, labels, activePrompts] = await Promise.all([
+    loadSettingsView(),
+    db.select().from(brands).orderBy(desc(brands.isOwn), desc(brands.active), asc(brands.id)),
+    db.select().from(domainLabels).orderBy(asc(domainLabels.type), asc(domainLabels.domain)),
+    db.$count(prompts, eq(prompts.active, true)),
+  ]);
+  const ready = view.platforms.filter((p) => p.keySource !== "none").length;
+  const callsPerRun = activePrompts * ready * view.samples;
+
+  return (
+    <>
+      <h1>설정</h1>
+
+      <section className="block">
+        <h2>API 키</h2>
+        {!view.appSecretOk && (
+          <p className="note err">
+            APP_SECRET 이 없거나 32자보다 짧아 화면에서 키를 저장할 수 없습니다. .env 에 넣거나 키를 환경 변수로 주세요.
+          </p>
+        )}
+        <div className="cards">
+          {view.platforms.map((p) => (
+            <ActionForm key={p.platform} action={saveApiKey} className="card">
+              <input type="hidden" name="platform" value={p.platform} />
+              <h3>{PLATFORM_LABEL[p.platform]}</h3>
+              <p className="muted">키: {KEY_SOURCE[p.keySource]}</p>
+              <label>
+                새 키
+                <input
+                  name="apiKey"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={p.keySource === "env" ? "환경 변수가 우선합니다" : "붙여넣기"}
+                  disabled={!view.appSecretOk || p.keySource === "env"}
+                />
+              </label>
+              <label>
+                {p.platform === "perplexity" ? "effort" : "모델"} ({MODEL_SOURCE[p.modelSource]})
+                <input name="model" defaultValue={p.modelSource === "saved" ? p.model : ""} placeholder={p.model} />
+              </label>
+              <button type="submit">저장</button>
+            </ActionForm>
+          ))}
+        </div>
+        <div className="row">
+          {view.platforms
+            .filter((p) => p.keySource === "saved")
+            .map((p) => (
+              <form key={p.platform} action={deleteApiKey}>
+                <input type="hidden" name="platform" value={p.platform} />
+                <button className="link">{PLATFORM_LABEL[p.platform]} 저장 키 삭제</button>
+              </form>
+            ))}
+        </div>
+      </section>
+
+      <section className="block">
+        <h2>실행</h2>
+        <ActionForm action={saveRunSettings} className="inline">
+          <label>
+            질문 x 플랫폼마다 표본 수
+            <input name="samples" type="number" min={1} max={20} defaultValue={view.samples} disabled={view.envOverrides.samples} />
+          </label>
+          <label>
+            정기 실행 주기(시간, 0 = 끔)
+            <input name="interval" type="number" min={0} defaultValue={view.intervalHours} disabled={view.envOverrides.interval} />
+          </label>
+          <button type="submit">저장</button>
+        </ActionForm>
+        <p className="muted">
+          1회 실행 = 질문 {activePrompts}개 x 키가 있는 플랫폼 {ready}곳 x 표본 {view.samples} ={" "}
+          <strong>API 호출 {callsPerRun}번</strong>. 웹 검색 도구 요금이 호출마다 따로 붙습니다.
+        </p>
+      </section>
+
+      <section className="block">
+        <h2>브랜드</h2>
+        <p className="muted">
+          별칭은 답변에서 찾을 이름들(쉼표로 구분), 도메인은 인용을 브랜드로 묶을 주소입니다. 하위 도메인도 함께 묶입니다.
+        </p>
+        <div className="brand-list">
+          <div className="brand-head muted">
+            <span>이름</span>
+            <span>자사</span>
+            <span>별칭</span>
+            <span>도메인</span>
+            <span />
+            <span />
+          </div>
+          {brandRows.map((b) => (
+            <div key={b.id} className={b.active ? "brand-row" : "brand-row off"}>
+              <ActionForm action={saveBrand} className="brand-form">
+                <input type="hidden" name="id" value={b.id} />
+                <input name="name" defaultValue={b.name} aria-label="이름" />
+                <input type="checkbox" name="isOwn" defaultChecked={b.isOwn} aria-label="자사" />
+                <input name="aliases" defaultValue={b.aliases.join(", ")} aria-label="별칭" />
+                <input name="domains" defaultValue={b.domains.join(", ")} aria-label="도메인" />
+                <button type="submit">저장</button>
+              </ActionForm>
+              <form action={setBrandActive}>
+                <input type="hidden" name="id" value={b.id} />
+                <input type="hidden" name="active" value={String(!b.active)} />
+                <button className="link">{b.active ? "끄기" : "켜기"}</button>
+              </form>
+            </div>
+          ))}
+          <div className="brand-row">
+            <ActionForm action={saveBrand} className="brand-form">
+              <input name="name" placeholder="새 브랜드" aria-label="이름" />
+              <input type="checkbox" name="isOwn" aria-label="자사" />
+              <input name="aliases" placeholder="별칭1, 별칭2" aria-label="별칭" />
+              <input name="domains" placeholder="example.com" aria-label="도메인" />
+              <button type="submit">추가</button>
+            </ActionForm>
+          </div>
+        </div>
+      </section>
+
+      <section className="block">
+        <h2>도메인 유형</h2>
+        <p className="muted">자사·경쟁사는 브랜드 도메인으로 정해지고, 나머지 인용 도메인은 이 목록으로 나눕니다. 목록에 없으면 기타.</p>
+        <ActionForm action={saveDomainLabel} className="inline">
+          <input name="domain" placeholder="blog.example.com" aria-label="도메인" />
+          <select name="type" aria-label="유형" defaultValue="media">
+            {DOMAIN_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+          <button type="submit">저장</button>
+        </ActionForm>
+        <ul className="chips">
+          {labels.map((l) => (
+            <li key={l.domain}>
+              <span className="muted">{TYPE_LABEL[l.type]}</span> {l.domain}
+              <form action={deleteDomainLabel}>
+                <input type="hidden" name="domain" value={l.domain} />
+                <button className="link" aria-label={`${l.domain} 삭제`}>
+                  ×
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
 }

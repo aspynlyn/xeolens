@@ -1,5 +1,67 @@
-import { Placeholder } from "../placeholder";
+import { asc, desc } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { prompts } from "@/db/schema";
+import { addPrompt, updatePrompt } from "../actions";
+import { ActionForm } from "../ui";
 
-export default function Page() {
-  return <Placeholder href="/prompts" />;
+export const dynamic = "force-dynamic";
+
+export default async function PromptsPage() {
+  const rows = await getDb().db.select().from(prompts).orderBy(desc(prompts.active), asc(prompts.id));
+  const active = rows.filter((r) => r.active).length;
+
+  return (
+    <>
+      <h1>질문 관리</h1>
+      <p className="muted">
+        켜진 질문 {active}개를 실행마다 묻습니다. 지난 지표가 바뀌지 않도록 질문은 지우지 않고 끕니다.
+      </p>
+
+      <section className="block">
+        <ActionForm action={addPrompt} className="inline wide">
+          <input name="text" placeholder="사람들이 AI 에게 물을 법한 질문" aria-label="질문" />
+          <input name="tags" placeholder="태그1, 태그2" aria-label="태그" />
+          <button type="submit">추가</button>
+        </ActionForm>
+      </section>
+
+      <table>
+        <thead>
+          <tr>
+            <th>질문</th>
+            <th>태그</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.id} className={p.active ? "" : "off"}>
+              <td>{p.text}</td>
+              <td>
+                <form action={updatePrompt} className="inline">
+                  <input type="hidden" name="id" value={p.id} />
+                  <input name="tags" defaultValue={p.tags.join(", ")} aria-label="태그" />
+                  <button className="link">저장</button>
+                </form>
+              </td>
+              <td>
+                <form action={updatePrompt}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <input type="hidden" name="active" value={String(!p.active)} />
+                  <button className="link">{p.active ? "끄기" : "켜기"}</button>
+                </form>
+              </td>
+            </tr>
+          ))}
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={3} className="muted">
+                아직 질문이 없습니다.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </>
+  );
 }
