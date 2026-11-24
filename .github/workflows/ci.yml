@@ -21,4 +21,86 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # 스키마만 고치고 마이그레이션을 안 만든 경우를 잡는다.
+      - name: 마이그레이션 누락 검사
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            git status --porcelain drizzle
+            echo "::error::src/db/schema.ts 와 drizzle/ 가 다릅니다. pnpm db:generate 로 만든 파일을 커밋하세요."
+            exit 1
+          fi
+
+  # 실제 Postgres 에 마이그레이션을 적용하고, 가짜 AI 서버로 수집 1회를 돌려 API 응답을 확인한다.
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: xeolens
+          POSTGRES_PASSWORD: xeolens
+          POSTGRES_DB: xeolens
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U xeolens -d xeolens"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://xeolens:xeolens@localhost:5432/xeolens
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: pnpm test:integration
+
+  # 이미지를 만들어(푸시 안 함) 띄워 보고 /api/health 가 200 인지 본다.
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: xeolens
+          POSTGRES_PASSWORD: xeolens
+          POSTGRES_DB: xeolens
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U xeolens -d xeolens"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: xeolens:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: 컨테이너 띄우고 상태 확인
+        run: |
+          docker run -d --name web --network host \
+            -e DATABASE_URL=postgres://xeolens:xeolens@localhost:5432/xeolens \
+            -e PORT=3000 xeolens:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health; then echo; exit 0; fi
+            sleep 1
+          done
+          docker logs web
+          exit 1
+      - name: worker·migrate 역할도 뜨는지 확인
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL=postgres://xeolens:xeolens@localhost:5432/xeolens xeolens:ci migrate
+          docker run -d --name worker --network host \
+            -e DATABASE_URL=postgres://xeolens:xeolens@localhost:5432/xeolens \
+            -e MIGRATE_ON_START=false xeolens:ci worker
+          sleep 5
+          docker logs worker
+          test "$(docker inspect -f '{{.State.Running}}' worker)" = true

@@ -228,6 +228,7 @@ pnpm worker
 ```
 
 - 키 없이 수집 흐름을 돌려 보려면 가짜 API 서버를 띄우고 `OPENAI_BASE_URL` 등을 그 주소로 준다: `pnpm tsx scripts/fake-ai-server.ts`
+- 통합 테스트: 빈 DB 를 `DATABASE_URL` 로 주고 `pnpm build && pnpm test:integration`. 마이그레이션, 가짜 AI 서버로 수집 1회, API 응답까지 확인한다. CI 는 이것과 함께 마이그레이션 누락 검사, 이미지 빌드 후 `/api/health` 확인을 돌린다.
 - 테이블은 Drizzle 스키마에서 `pnpm db:generate` 로, 지표 뷰는 `drizzle-kit generate --custom` 으로 만든 SQL 마이그레이션에 직접 쓴다.
 - 스택: Next.js, TypeScript, Drizzle, Postgres. 이미지 하나에 역할 둘(web, worker).
 
