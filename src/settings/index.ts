@@ -1,4 +1,5 @@
 // 설정 읽기. 환경 변수가 있으면 그쪽이 우선이고, 없으면 settings 표를 본다.
+import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { settings } from "../db/schema";
 import type { Platform } from "../db/schema";
@@ -146,4 +147,37 @@ export async function loadSettingsView(env = process.env): Promise<SettingsView>
     envOverrides: { samples: !!env.SAMPLES_PER_PROMPT, interval: !!env.SCHEDULE_INTERVAL_HOURS },
     instructions: rows.get("suggest.instructions")?.value ?? null,
   };
+}
+
+export type SettingsPatch = {
+  /** null 이면 저장값을 지워 기본값으로 */
+  samplesPerPrompt?: number | null;
+  scheduleIntervalHours?: number | null;
+  /** null 이면 저장값을 지워 기본값으로 */
+  models?: Partial<Record<Platform, string | null>>;
+  suggestInstructions?: string | null;
+};
+
+async function deleteSetting(key: string): Promise<void> {
+  const { db } = getDb();
+  await db.delete(settings).where(eq(settings.key, key));
+}
+
+export async function updateSettings(patch: SettingsPatch): Promise<void> {
+  if (patch.samplesPerPrompt === null) await deleteSetting("samples_per_prompt");
+  else if (patch.samplesPerPrompt !== undefined) await saveSetting("samples_per_prompt", String(patch.samplesPerPrompt), false);
+  if (patch.scheduleIntervalHours === null) await deleteSetting("schedule_interval_hours");
+  else if (patch.scheduleIntervalHours !== undefined) {
+    await saveSetting("schedule_interval_hours", String(patch.scheduleIntervalHours), false);
+  }
+  for (const [platform, model] of Object.entries(patch.models ?? {})) {
+    if (model === null || model === "") await deleteSetting(`model.${platform}`);
+    else if (model !== undefined) await saveSetting(`model.${platform}`, model, false);
+  }
+  if (patch.suggestInstructions === null || patch.suggestInstructions === "") await deleteSetting("suggest.instructions");
+  else if (patch.suggestInstructions !== undefined) await saveSetting("suggest.instructions", patch.suggestInstructions, false);
+}
+
+export async function deleteApiKeySetting(platform: Platform): Promise<void> {
+  await deleteSetting(`api_key.${platform}`);
 }

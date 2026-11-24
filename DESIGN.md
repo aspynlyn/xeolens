@@ -23,7 +23,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 ### v1에 넣는 것
 - 등록한 질문을 3개 플랫폼 API에 정기적으로 묻고 답변을 저장
 - 답변에서 브랜드 언급과 인용 출처 추출
-- 지표 계산(SQL 뷰)과 읽기 전용 HTTP API
+- 지표 계산(SQL 뷰)과 HTTP API(읽기 + 설정 쓰기)
 - 단순한 자체 UI: 설정, 질문 관리, 개요, 질문별, 인용, 태그 사분면, 실행 이력
 - 질문 제안: 회사 정보로 추적할 질문 후보를 만들어 주고, 사람이 골라 저장(4-1절)
 
@@ -137,17 +137,45 @@ settings      key (pk), value, encrypted bool
   - 뷰는 `drizzle-kit generate --custom` 으로 빈 마이그레이션을 만들고 `CREATE OR REPLACE VIEW` 를 손으로 쓴다. drizzle-kit 의 뷰 비교가 테이블만큼 믿을 만하지 않아서다. 마이그레이션 체인은 하나로 유지한다.
 - 외래 키 삭제는 CASCADE 를 쓰지 않는다. 질문·브랜드는 지우지 않고 `active=false` 로 끈다(과거 지표가 바뀌지 않게).
 
-## 7. 읽기 전용 API
+## 7. API
 
-다른 앱(예: 사내 어드민)이 DB 를 직접 읽지 않고 이 API 로 숫자를 가져가게 한다. 그래야 안쪽 표 구조를 바꿔도 밖이 안 깨진다.
+다른 앱(예: 사내 어드민)이 DB 를 직접 읽지 않고 이 API 로 숫자를 가져가고 설정도 바꾸게 한다. 그래야 안쪽 표 구조를 바꿔도 밖이 안 깨진다. 자체 화면 없이 API 만으로 보기와 설정을 다 할 수 있다.
 
-- 인증: `Authorization: Bearer <API_TOKEN>`. `API_TOKEN` 이 없으면 API 를 열지 않고 503 을 준다.
+### 공통
+
 - 버전: `/api/v1/...`. 응답 모양을 바꿀 땐 필드 추가만 하고, 빼거나 바꿀 땐 v2 를 연다.
-- 엔드포인트: `GET /api/v1/overview`, `/prompts`, `/prompts/:id`, `/citations`, `/tags`, `/runs?limit=`
-- 실행 요청: `POST /api/v1/runs` (외부 cron 은 `?trigger=schedule`)
-- 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함, 서버 `TZ` 기준), `platform`. 기본은 최근 7일. 잘못된 값은 400.
+- 토큰 두 개: `Authorization: Bearer <토큰>`
+  - `API_TOKEN`: 읽기만
+  - `API_WRITE_TOKEN`: 읽기 + 쓰기. 숫자만 가져가는 곳에는 읽기 토큰만 준다.
+  - 둘 다 없으면 API 를 열지 않고 503. 쓰기 토큰이 없으면 쓰기 요청은 403.
+- 쓰기 요청 본문은 JSON. 모양이 틀리면 400 과 어느 필드가 틀렸는지 돌려준다. 없는 대상은 404.
 - 응답 타입은 `src/metrics/types.ts` 에 있고, 4단계에서 npm 패키지(`@xeolens/types`)로 낸다.
-- 자체 UI 는 HTTP 를 거치지 않고 API 와 같은 조회 함수(`src/metrics/queries.ts`)를 직접 부른다. 숫자는 늘 같다.
+- 자체 UI 는 HTTP 를 거치지 않고 API 와 같은 함수(`src/metrics/queries.ts`, `src/admin/*`)를 직접 부른다. 숫자와 규칙이 늘 같다.
+
+### 읽기 (읽기·쓰기 토큰 모두)
+
+- `GET /api/v1/overview`, `/prompts`, `/prompts/:id`, `/citations`, `/tags`, `/runs?limit=`
+- `GET /api/v1/brands`, `/domain-labels`, `/settings`
+- 지표 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함, 서버 `TZ` 기준), `platform`. 기본은 최근 7일. 잘못된 값은 400.
+
+### 쓰기 (쓰기 토큰만)
+
+- 질문
+  - `POST /api/v1/prompts` `{ "prompts": [{ "text", "tags"?, "source"? }] }`: 여러 개 한 번에. 이미 있는 질문(정규화 비교)은 건너뛰고 응답에 알려준다.
+  - `PATCH /api/v1/prompts/:id` `{ "tags"?, "active"? }`: 문구는 바꾸지 않는다(지난 답변과 뜻이 어긋나므로). 바꾸려면 끄고 새로 만든다.
+- 브랜드
+  - `POST /api/v1/brands` `{ "name", "isOwn"?, "aliases"?, "domains"? }`
+  - `PATCH /api/v1/brands/:id` `{ "name"?, "isOwn"?, "aliases"?, "domains"?, "active"? }`. 지우지 않고 끈다. 별칭을 바꾼 뒤 지난 답변에도 반영하려면 `POST /api/v1/rejudge`.
+- 도메인 유형
+  - `PUT /api/v1/domain-labels/:domain` `{ "type" }`, `DELETE /api/v1/domain-labels/:domain`
+- 설정
+  - `PATCH /api/v1/settings` `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "models"?: { "<플랫폼>": "모델" | null }, "suggestInstructions"?: "..." | null }`. `null` 은 기본값으로 되돌린다.
+  - API 키는 API 로 받지 않는다. 환경 변수(운영은 K8s 시크릿)나 자체 화면에서만 넣는다. 키가 여러 시스템을 오가지 않게 하려는 것이다. 응답에는 키가 어디서 오는지만 나온다.
+- 질문 제안
+  - `POST /api/v1/suggestions` `{ "companyName", "industry", "website"?, "competitors"?, "method"?: "llm" | "template" }`: 후보·근거·뺀 후보를 돌려줄 뿐 저장하지 않는다. 고른 것을 `POST /api/v1/prompts` 로 저장한다.
+- 실행
+  - `POST /api/v1/runs` (외부 cron 은 `?trigger=schedule`)
+  - `POST /api/v1/rejudge`: 저장된 답변 전체의 언급을 지금 별칭으로 다시 판정
 
 ## 8. 스택과 실행
 
@@ -158,7 +186,7 @@ settings      key (pk), value, encrypted bool
 - 마이그레이션은 web·worker 가 시작할 때마다 돌린다. advisory lock 으로 동시에 돌아도 한쪽만 적용한다.
 - 포트는 `PORT`(호스트 쪽), 기본 3000. 컨테이너 안은 항상 3000.
 
-환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능)
+환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능)
 
 ## 9. 화면 (자체 UI)
 

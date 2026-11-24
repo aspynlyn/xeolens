@@ -18,4 +18,4 @@ export const POST = api(async (req) => {
   const trigger = searchParams(req).get("trigger") ?? "manual";
   if (trigger !== "manual" && trigger !== "schedule") throw new BadRequest("trigger 는 manual 또는 schedule 입니다.");
   return { id: await enqueueRun(trigger), status: "queued" };
-});
+}, { write: true });

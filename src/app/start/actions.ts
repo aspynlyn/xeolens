@@ -2,16 +2,14 @@
 // 처음 설정: 회사 정보 저장 → 질문 후보 만들기 → 고른 것만 저장. DESIGN.md 4-1절.
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { addPrompts } from "@/admin/prompts";
+import { buildSuggestions } from "@/admin/suggest";
 import { getDb } from "@/db/client";
-import { brands, prompts, settings } from "@/db/schema";
+import { brands } from "@/db/schema";
 import { normalizeDomain } from "@/judge/domains";
 import { normalizeText } from "@/judge/mentions";
-import { loadRunConfig, saveSetting } from "@/settings";
-import { filterCandidates, type Dropped } from "@/suggest/filter";
-import { DEFAULT_INSTRUCTIONS } from "@/suggest/instructions";
-import { generateCandidates } from "@/suggest/llm";
-import { readSite } from "@/suggest/site";
-import { templateCandidates } from "@/suggest/templates";
+import { saveSetting, updateSettings } from "@/settings";
+import type { Dropped } from "@/suggest/filter";
 import type { Candidate, SiteInfo } from "@/suggest/types";
 
 export type SuggestState = {
@@ -58,7 +56,6 @@ export async function suggestPrompts(_: SuggestState, form: FormData): Promise<S
   const website = t(form.get("website"));
   const industry = t(form.get("industry"));
   const competitors = names(form.get("competitors"));
-  const useLlm = form.get("method") === "llm";
   const empty = { notes: [], site: null, candidates: [], dropped: [], usedPlatform: null };
 
   if (!companyName || !industry) return { ...empty, error: "회사 이름과 업종은 꼭 넣어 주세요." };
@@ -72,57 +69,14 @@ export async function suggestPrompts(_: SuggestState, form: FormData): Promise<S
   }
   revalidatePath("/setup");
 
-  const notes: string[] = [];
-  let site: SiteInfo | null = null;
-  if (website) {
-    try {
-      site = await readSite(website);
-    } catch (err) {
-      notes.push(`웹사이트를 읽지 못해 근거 없이 만듭니다: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-
-  const candidates: Candidate[] = [];
-  let usedPlatform: string | null = null;
-  if (useLlm) {
-    const config = await loadRunConfig();
-    const cfg = config.platforms[0];
-    if (!cfg) {
-      notes.push("API 키가 없어 틀로만 만들었습니다.");
-    } else {
-      const { db } = getDb();
-      const [row] = await db.select().from(settings).where(eq(settings.key, "suggest.instructions"));
-      try {
-        candidates.push(
-          ...(await generateCandidates(cfg, row?.value || DEFAULT_INSTRUCTIONS, {
-            companyName,
-            industry,
-            site,
-            competitors,
-            count: 25,
-          })),
-        );
-        usedPlatform = `${cfg.platform} · ${cfg.model}`;
-      } catch (err) {
-        notes.push(`${err instanceof Error ? err.message : String(err)}. 틀로 만든 후보만 보여줍니다.`);
-      }
-    }
-  }
-  // 틀은 LLM 을 안 쓰거나 실패했을 때만 쓴다. 업종 이름에 따라 문장이 어색할 수 있어서다.
-  if (candidates.length === 0) candidates.push(...templateCandidates(industry, competitors));
-
-  const { db } = getDb();
-  const [allBrands, existing] = await Promise.all([
-    db.select().from(brands).where(eq(brands.active, true)),
-    db.select({ text: prompts.text }).from(prompts),
-  ]);
-  const { kept, dropped } = filterCandidates(candidates, {
-    ownAliases: allBrands.filter((b) => b.isOwn).flatMap((b) => [b.name, ...b.aliases]),
-    competitorAliases: allBrands.filter((b) => !b.isOwn).flatMap((b) => [b.name, ...b.aliases]),
-    existing: existing.map((e) => e.text),
+  const r = await buildSuggestions({
+    companyName,
+    industry,
+    website: website || undefined,
+    competitors,
+    method: form.get("method") === "llm" ? "llm" : "template",
   });
-
-  return { error: null, notes, site, candidates: kept, dropped, usedPlatform };
+  return { error: null, ...r, candidates: r.candidates as Candidate[] };
 }
 
 export type SaveState = { ok: boolean; message: string } | null;
@@ -138,18 +92,17 @@ export async function savePickedPrompts(_: SaveState, form: FormData): Promise<S
     .filter((r) => r.text);
   if (rows.length === 0) return { ok: false, message: "고른 질문이 없습니다." };
   try {
-    await getDb().db.insert(prompts).values(rows);
+    const { created, skipped } = await addPrompts(rows);
+    revalidatePath("/prompts");
+    const extra = skipped.length ? ` 이미 있는 ${skipped.length}개는 건너뛰었습니다.` : "";
+    return { ok: true, message: `질문 ${created.length}개를 저장했습니다.${extra} 실행 이력에서 지금 실행을 누르면 바로 수집합니다.` };
   } catch (err) {
     return { ok: false, message: `저장 실패: ${err instanceof Error ? err.message : String(err)}` };
   }
-  revalidatePath("/prompts");
-  return { ok: true, message: `질문 ${rows.length}개를 저장했습니다. 실행 이력에서 지금 실행을 누르면 바로 수집합니다.` };
 }
 
 export async function saveInstructions(form: FormData): Promise<void> {
   const value = t(form.get("instructions"));
-  const { db } = getDb();
-  if (!value || form.get("reset") === "1") await db.delete(settings).where(eq(settings.key, "suggest.instructions"));
-  else await saveSetting("suggest.instructions", value, false);
+  await updateSettings({ suggestInstructions: form.get("reset") === "1" ? null : value || null });
   revalidatePath("/setup");
 }

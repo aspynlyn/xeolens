@@ -1,27 +1,13 @@
 // 운영용 명령. 화면(3단계)이 생기기 전에도 쓸 수 있게 둔다.
 //   pnpm cli run        수동 실행 요청(worker 가 가져간다)
 //   pnpm cli rejudge    저장된 답변 전체의 언급을 지금 별칭으로 다시 판정
-import { eq, isNotNull } from "drizzle-orm";
+import { rejudgeAll } from "./admin/rejudge";
 import { getDb } from "./db/client";
-import { answers, brands, mentions } from "./db/schema";
-import { findMentions } from "./judge/mentions";
 import { enqueueRun } from "./runner/queue";
 
 async function rejudge() {
-  const { db } = getDb();
-  const brandAliases = await db
-    .select({ brandId: brands.id, aliases: brands.aliases })
-    .from(brands)
-    .where(eq(brands.active, true));
-  const rows = await db.select({ id: answers.id, text: answers.text }).from(answers).where(isNotNull(answers.text));
-  await db.transaction(async (tx) => {
-    await tx.delete(mentions);
-    for (const r of rows) {
-      const found = findMentions(r.text ?? "", brandAliases);
-      if (found.length) await tx.insert(mentions).values(found.map((m) => ({ answerId: r.id, ...m })));
-    }
-  });
-  console.log(`답변 ${rows.length}개 다시 판정`);
+  const r = await rejudgeAll();
+  console.log(`답변 ${r.answers}개 다시 판정, 언급 ${r.mentions}건`);
 }
 
 async function main() {

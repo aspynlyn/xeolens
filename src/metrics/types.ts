@@ -97,3 +97,53 @@ export type RunRow = {
   doneCalls: number;
   error: string | null;
 };
+
+// ---------- 설정 쓰기 API ----------
+
+export type PromptOut = {
+  id: number;
+  text: string;
+  tags: string[];
+  active: boolean;
+  source: "manual" | "template" | "generated";
+  createdAt: string;
+};
+
+export type BrandOut = {
+  id: number;
+  name: string;
+  isOwn: boolean;
+  aliases: string[];
+  domains: string[];
+  active: boolean;
+};
+
+export type DomainLabelOut = { domain: string; type: "media" | "social" | "commerce" | "other" };
+
+export type SettingsOut = {
+  /** 화면·API 로 키를 저장할 수 있는지(APP_SECRET 이 있는지) */
+  appSecretOk: boolean;
+  platforms: {
+    platform: Platform;
+    /** 키를 어디서 읽는지. 키 값은 내보내지 않는다 */
+    keySource: "env" | "saved" | "none";
+    model: string;
+    modelSource: "env" | "saved" | "default";
+  }[];
+  samplesPerPrompt: number;
+  scheduleIntervalHours: number;
+  /** 환경 변수가 정해서 API 로 바꿔도 적용되지 않는 값 */
+  envOverrides: { samplesPerPrompt: boolean; scheduleIntervalHours: boolean };
+  /** 질문 제안 지시문. null 이면 기본값을 쓴다 */
+  suggestInstructions: string | null;
+  defaultSuggestInstructions: string;
+};
+
+export type SuggestionsOut = {
+  site: { url: string; title: string | null; description: string | null; headings: string[] } | null;
+  /** 실제로 쓴 LLM. 쓰지 않았으면 null */
+  usedPlatform: string | null;
+  notes: string[];
+  candidates: { text: string; tags: string[]; kind: string; source: "template" | "generated" }[];
+  dropped: { text: string; reason: string }[];
+};
