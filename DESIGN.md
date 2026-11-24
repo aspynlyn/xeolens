@@ -25,6 +25,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - 답변에서 브랜드 언급과 인용 출처 추출
 - 지표 계산(SQL 뷰)과 읽기 전용 HTTP API
 - 단순한 자체 UI: 설정, 질문 관리, 개요, 질문별, 인용, 태그 사분면, 실행 이력
+- 질문 제안: 회사 정보로 추적할 질문 후보를 만들어 주고, 사람이 골라 저장(4-1절)
 
 ### v1에서 빼는 것
 - SEO·GEO 사이트 진단 체크리스트
@@ -70,6 +71,23 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - **인용 도메인**: URL 에서 호스트를 뽑고 `www.` 를 떼어 정규화. 브랜드의 도메인 목록과 맞으면 그 브랜드로 묶는다.
 - **도메인 유형**: 자사 / 경쟁사 / 매체 / 소셜 / 커머스 / 기타. 자사·경쟁사는 브랜드 설정에서, 나머지는 `domain_labels`(사용자 지정 + 기본 목록)에서 정한다.
 
+## 4-1. 질문 제안 (처음 설정)
+
+처음 쓰는 사람이 질문을 수십 개 직접 쓰지 않아도 결과를 보게 한다. 판정과 달리 여기서는 LLM 을 쓴다. 저장 전에 사람이 고르므로 지표의 결정성과 부딪치지 않는다.
+
+- 입력: 회사 이름, 웹사이트, 업종, 경쟁사(직접 입력). 회사·경쟁사는 브랜드로 저장된다.
+- 근거: 웹사이트 첫 페이지에서 제목, 설명(meta description), 대제목만 읽는다. 읽은 내용은 화면에 그대로 보여준다.
+- 만드는 방법 두 가지
+  - 틀(템플릿): 키 없이 업종·경쟁사 이름을 끼워 만든다. LLM 을 안 쓰거나 실패했을 때만 쓴다(업종 이름에 따라 문장이 어색할 수 있다).
+  - LLM: 키가 있는 플랫폼 하나로 한 번 묻는다(웹 검색 없이). 지시문은 레포에 공개하고 설정에서 바꿀 수 있다.
+- 거르는 규칙(코드로 강제)
+  - 우리 브랜드 별칭이 들어간 질문은 버린다. 이름을 넣고 물으면 노출률이 부푼다.
+  - 경쟁사 이름은 비교형 질문에서만 허용한다.
+  - 이미 있는 질문과 같으면(정규화 비교) 버린다.
+- 태그는 질문마다 1~2개, 전체에서 소수로 모이게 한다(태그 사분면이 읽히도록).
+- 후보는 체크해서 고친 뒤 저장한다. 저장 전에는 아무것도 들어가지 않는다.
+- 저장한 질문은 출처(`manual`·`template`·`generated`)를 남긴다.
+
 ## 5. 지표
 
 모두 기간과 플랫폼으로 거를 수 있다. "통합" 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐서 계산한다.
@@ -94,7 +112,7 @@ Postgres 만 지원한다. 확장 없이 기본 Postgres 로 돈다.
 
 ```
 brands        id, name, is_own bool, aliases text[], domains text[], created_at
-prompts       id, text, tags text[], active bool, created_at
+prompts       id, text, tags text[], active bool, source ('manual'|'template'|'generated'), created_at
 runs          id, trigger ('schedule'|'manual'), status ('running'|'ok'|'partial'|'failed'),
               started_at, finished_at, error, planned_calls int, done_calls int
 answers       id, run_id, prompt_id, platform, model, sample_no,
@@ -144,7 +162,7 @@ settings      key (pk), value, encrypted bool
 
 ## 9. 화면 (자체 UI)
 
-1. 처음 설정: API 키 3개, 우리 브랜드·별칭·도메인, 경쟁사
+1. 처음 설정: 회사 정보·경쟁사 입력 → 질문 후보 → 골라서 저장 (4-1절). 키·브랜드 세부 조정은 설정 화면
 2. 질문 관리: 추가·끄기, 태그
 3. 개요: 지표 카드, 플랫폼별 노출률, 주간 추이
 4. 질문별: 질문 x 플랫폼 노출률, 1위 브랜드, 인용 수. 누르면 답변 원문과 인용 목록

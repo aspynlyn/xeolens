@@ -18,6 +18,9 @@ import {
 export const PLATFORMS = ["chatgpt", "gemini", "perplexity"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
+// 질문이 어디서 왔는지. 사람이 쓴 것, 틀로 만든 것, LLM 이 제안한 것.
+export const PROMPT_SOURCES = ["manual", "template", "generated"] as const;
+
 export const RUN_TRIGGERS = ["schedule", "manual"] as const;
 // queued: 실행 요청만 들어온 상태. worker 가 하나씩 가져가 running 으로 바꾼다.
 export const RUN_STATUSES = ["queued", "running", "ok", "partial", "failed"] as const;
@@ -41,13 +44,18 @@ export const brands = pgTable("brands", {
   createdAt: createdAt(),
 });
 
-export const prompts = pgTable("prompts", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  text: text("text").notNull(),
-  tags: text("tags").array().notNull().default(sql`'{}'`),
-  active: boolean("active").notNull().default(true),
-  createdAt: createdAt(),
-});
+export const prompts = pgTable(
+  "prompts",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    text: text("text").notNull(),
+    tags: text("tags").array().notNull().default(sql`'{}'`),
+    active: boolean("active").notNull().default(true),
+    source: text("source").notNull().default("manual"),
+    createdAt: createdAt(),
+  },
+  () => [check("prompts_source_check", inList("source", PROMPT_SOURCES))],
+);
 
 export const runs = pgTable(
   "runs",

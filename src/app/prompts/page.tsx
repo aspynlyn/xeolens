@@ -1,10 +1,13 @@
 import { asc, desc } from "drizzle-orm";
+import Link from "next/link";
 import { getDb } from "@/db/client";
 import { prompts } from "@/db/schema";
 import { addPrompt, updatePrompt } from "../actions";
 import { ActionForm } from "../ui";
 
 export const dynamic = "force-dynamic";
+
+const SOURCE_LABEL: Record<string, string> = { manual: "직접", template: "틀", generated: "LLM 제안" };
 
 export default async function PromptsPage() {
   const rows = await getDb().db.select().from(prompts).orderBy(desc(prompts.active), asc(prompts.id));
@@ -14,7 +17,8 @@ export default async function PromptsPage() {
     <>
       <h1>질문 관리</h1>
       <p className="muted">
-        켜진 질문 {active}개를 실행마다 묻습니다. 지난 지표가 바뀌지 않도록 질문은 지우지 않고 끕니다.
+        켜진 질문 {active}개를 실행마다 묻습니다. 지난 지표가 바뀌지 않도록 질문은 지우지 않고 끕니다.{" "}
+        <Link href="/start">질문 후보 만들기</Link>
       </p>
 
       <section className="block">
@@ -30,6 +34,7 @@ export default async function PromptsPage() {
           <tr>
             <th>질문</th>
             <th>태그</th>
+            <th>출처</th>
             <th />
           </tr>
         </thead>
@@ -44,6 +49,7 @@ export default async function PromptsPage() {
                   <button className="link">저장</button>
                 </form>
               </td>
+              <td className="small muted">{SOURCE_LABEL[p.source] ?? p.source}</td>
               <td>
                 <form action={updatePrompt}>
                   <input type="hidden" name="id" value={p.id} />
@@ -55,7 +61,7 @@ export default async function PromptsPage() {
           ))}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={3} className="muted">
+              <td colSpan={4} className="muted">
                 아직 질문이 없습니다.
               </td>
             </tr>

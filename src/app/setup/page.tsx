@@ -13,6 +13,8 @@ import {
 } from "../actions";
 import { PLATFORM_LABEL, TYPE_LABEL } from "../format";
 import { ActionForm } from "../ui";
+import { saveInstructions } from "../start/actions";
+import { DEFAULT_INSTRUCTIONS } from "@/suggest/instructions";
 
 export const dynamic = "force-dynamic";
 
@@ -137,6 +139,23 @@ export default async function SetupPage() {
             </ActionForm>
           </div>
         </div>
+      </section>
+
+      <section className="block">
+        <h2>질문 제안 지시문</h2>
+        <p className="muted">
+          처음 설정에서 LLM 에게 주는 지시문입니다. 회사 정보와 금지 규칙(우리 이름 넣지 않기 등)은 뒤에 자동으로 붙고, 결과는
+          코드로 한 번 더 거릅니다.
+        </p>
+        <form action={saveInstructions}>
+          <textarea name="instructions" rows={7} className="full" defaultValue={view.instructions ?? DEFAULT_INSTRUCTIONS} />
+          <div className="row">
+            <button type="submit">저장</button>
+            <button type="submit" name="reset" value="1" className="link">
+              기본값으로
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className="block">

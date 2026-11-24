@@ -117,6 +117,8 @@ export type SettingsView = {
   samples: number;
   intervalHours: number;
   envOverrides: { samples: boolean; interval: boolean };
+  /** 질문 제안 지시문. 저장값이 없으면 null(기본값 사용) */
+  instructions: string | null;
 };
 
 export async function loadSettingsView(env = process.env): Promise<SettingsView> {
@@ -142,5 +144,6 @@ export async function loadSettingsView(env = process.env): Promise<SettingsView>
       true,
     ),
     envOverrides: { samples: !!env.SAMPLES_PER_PROMPT, interval: !!env.SCHEDULE_INTERVAL_HOURS },
+    instructions: rows.get("suggest.instructions")?.value ?? null,
   };
 }

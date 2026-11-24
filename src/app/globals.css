@@ -160,3 +160,10 @@ pre.text { white-space: pre-wrap; word-break: break-word; font: inherit; font-si
   .brand-form fieldset { grid-template-columns: 1fr 40px; }
   .brand-form fieldset input[name="aliases"], .brand-form fieldset input[name="domains"] { grid-column: 1 / -1; }
 }
+
+.stack-form { display: grid; gap: 10px; max-width: 520px; }
+.radio { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.radio label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--fg); }
+input.full, textarea.full { width: 100%; }
+textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.note:not(.ok):not(.err) { color: var(--fg); }

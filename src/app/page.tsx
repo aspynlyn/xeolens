@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getOverview } from "@/metrics/queries";
 import type { Metrics } from "@/metrics/types";
 import { FilterBar, readFilter, SampleNote, type SearchParams } from "./filters";
@@ -30,6 +31,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
   return (
     <>
       <h1>개요</h1>
+      {o.sample.answers + o.sample.failed === 0 && o.previous.sample.answers === 0 && (
+        <p className="note">
+          아직 수집한 답변이 없습니다. <Link href="/start">처음 설정</Link>에서 회사 정보와 질문을 넣고 실행해 보세요.
+        </p>
+      )}
       <FilterBar filter={filter} error={error} />
       <p>
         <SampleNote {...o.sample} /> <span className="muted">· 직전 같은 기간 답변 {o.previous.sample.answers}개</span>

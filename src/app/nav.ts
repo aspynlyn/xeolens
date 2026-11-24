@@ -7,4 +7,5 @@ export const SCREENS = [
   { href: "/runs", label: "실행 이력" },
   { href: "/prompts", label: "질문 관리" },
   { href: "/setup", label: "설정" },
+  { href: "/start", label: "처음 설정" },
 ] as const;

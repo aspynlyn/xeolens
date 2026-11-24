@@ -1,0 +1,2 @@
+ALTER TABLE "prompts" ADD COLUMN "source" text DEFAULT 'manual' NOT NULL;--> statement-breakpoint
+ALTER TABLE "prompts" ADD CONSTRAINT "prompts_source_check" CHECK (source in ('manual', 'template', 'generated'));
