@@ -22,3 +22,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Node 메이저 버전은 사람이 정해서 올린다(25 부터 이미지에 corepack 이 없다).
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
