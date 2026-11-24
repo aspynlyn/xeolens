@@ -4,7 +4,8 @@
 # 로 내장 db 없이 띄운다.
 x-app: &app
   build: .
-  image: xeolens:local
+  # 미리 빌드한 이미지를 쓰려면 .env 에 XEOLENS_IMAGE=ghcr.io/aspynlyn/xeolens:<버전> 을 넣고 --no-build 로 띄운다.
+  image: ${XEOLENS_IMAGE:-xeolens:local}
   restart: unless-stopped
   env_file:
     - path: .env

@@ -16,7 +16,7 @@ Self-hosted tracker for how often AI answer engines mention your brand and which
 필요한 것: Docker, 플랫폼 API 키 하나 이상(OpenAI, Gemini, Perplexity 중).
 
 ```bash
-git clone https://github.com/<owner>/xeolens.git
+git clone https://github.com/aspynlyn/xeolens.git
 cd xeolens
 cp .env.example .env
 ```
@@ -31,6 +31,12 @@ GEMINI_API_KEY= # 가진 키만. 화면에서 넣어도 된다
 
 ```bash
 docker compose up -d
+```
+
+처음에는 이미지를 직접 빌드해서 몇 분 걸린다. 미리 빌드한 이미지를 쓰려면 `.env` 에 `XEOLENS_IMAGE=ghcr.io/aspynlyn/xeolens:<버전>` 을 넣고 이렇게 띄운다. 버전은 [Releases](https://github.com/aspynlyn/xeolens/releases) 의 태그(앞의 v 를 뺀 것)나 `latest`.
+
+```bash
+docker compose pull web worker && docker compose up -d --no-build
 ```
 
 http://localhost:3000 을 열고 **처음 설정**에서 회사 이름·웹사이트·업종·경쟁사를 넣는다. 질문 후보가 나오면 골라 저장하고, **실행 이력**에서 지금 실행을 누른다. 그다음부터는 worker 가 주 1회 알아서 수집한다.
@@ -52,7 +58,7 @@ curl -s http://localhost:3000/api/health
 2. 에이전트가 만드는 것(macOS·Linux 공통)
 
    ```bash
-   git clone https://github.com/<owner>/xeolens.git && cd xeolens
+   git clone https://github.com/aspynlyn/xeolens.git && cd xeolens
    cp .env.example .env
    sed -i.bak \
      -e "s|^APP_SECRET=.*|APP_SECRET=$(openssl rand -hex 32)|" \
