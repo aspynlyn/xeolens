@@ -1,5 +1,5 @@
 # 이미지 하나, 역할 둘(web, worker). 역할은 compose 의 command 로 고른다.
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 RUN corepack enable
 WORKDIR /app
 
