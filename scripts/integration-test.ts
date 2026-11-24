@@ -43,7 +43,8 @@ const env = {
 const children: ChildProcess[] = [];
 
 function start(name: string, cmd: string, args: string[]): ChildProcess {
-  const child = spawn(cmd, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  // pnpm 밑에 next·tsx 가 또 뜨므로 프로세스 묶음으로 띄워 끝날 때 묶음째 끈다.
+  const child = spawn(cmd, args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   for (const stream of [child.stdout, child.stderr]) {
     if (stream) createInterface({ input: stream }).on("line", (line) => console.log(`  [${name}] ${line}`));
   }
@@ -168,6 +169,15 @@ main()
     console.error("통합 테스트 실패:", err instanceof Error ? err.message : err);
     process.exitCode = 1;
   })
-  .finally(() => {
-    for (const c of children) c.kill("SIGTERM");
+  .finally(async () => {
+    for (const c of children) {
+      try {
+        if (c.pid) process.kill(-c.pid, "SIGTERM");
+      } catch {
+        // 이미 끝났다
+      }
+    }
+    // 남은 자식이 있어도 기다리지 않는다(CI 가 멈추지 않게).
+    await sleep(1000);
+    process.exit(process.exitCode ?? 0);
   });
