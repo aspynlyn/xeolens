@@ -33,6 +33,49 @@ export const BASE_URL_ENV: Record<Platform, string> = {
   perplexity: "PERPLEXITY_BASE_URL",
 };
 
+export type KeySource = "env" | "saved" | "gateway" | "none";
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * AI 게이트웨이를 쓰는지. AI_GATEWAY_URL 이 있으면 켠다.
+ * 게이트웨이가 진짜 키를 들고 있고, 이 도구는 게이트웨이 토큰만 보낸다.
+ * AI_GATEWAY_PLATFORMS 로 일부 플랫폼만 보낼 수 있다(기본은 셋 다).
+ */
+export function gatewayPlatforms(env: Env = process.env): Platform[] {
+  if (!env.AI_GATEWAY_URL) return [];
+  const all = Object.keys(API_KEY_ENV) as Platform[];
+  const raw = env.AI_GATEWAY_PLATFORMS?.trim();
+  if (!raw) return all;
+  const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  for (const p of list) {
+    if (!all.includes(p as Platform)) throw new Error(`AI_GATEWAY_PLATFORMS 에 모르는 플랫폼이 있습니다: ${p} (${all.join(", ")} 중에서)`);
+  }
+  return list as Platform[];
+}
+
+/**
+ * 플랫폼 하나의 키와 주소를 정한다. DB 없이 계산만 한다.
+ * 게이트웨이로 보내는 플랫폼은 저장된 키·플랫폼 키를 쓰지 않는다(진짜 키가 게이트웨이로 가지 않게).
+ * 플랫폼별 *_BASE_URL 이 있으면 게이트웨이 주소보다 우선한다(게이트웨이가 경로를 나눠 받을 때).
+ */
+export function resolvePlatformAccess(
+  platform: Platform,
+  env: Env,
+  savedKey: string | undefined,
+): { apiKey: string | undefined; baseUrl: string | undefined; source: KeySource } {
+  const ownBase = env[BASE_URL_ENV[platform]] || undefined;
+  if (gatewayPlatforms(env).includes(platform)) {
+    const token = env.AI_GATEWAY_TOKEN;
+    if (!token) throw new Error("AI_GATEWAY_URL 을 쓰려면 AI_GATEWAY_TOKEN 도 넣어야 합니다.");
+    return { apiKey: token, baseUrl: ownBase ?? env.AI_GATEWAY_URL!.replace(/\/+$/, ""), source: "gateway" };
+  }
+  const envKey = env[API_KEY_ENV[platform]];
+  if (envKey) return { apiKey: envKey, baseUrl: ownBase, source: "env" };
+  if (savedKey) return { apiKey: savedKey, baseUrl: ownBase, source: "saved" };
+  return { apiKey: undefined, baseUrl: ownBase, source: "none" };
+}
+
 export const DEFAULT_SAMPLES = 3;
 export const DEFAULT_INTERVAL_HOURS = 24 * 7;
 
@@ -71,7 +114,7 @@ export async function loadRunConfig(env = process.env): Promise<RunConfig> {
   const platforms: PlatformConfig[] = [];
   const skipped: Platform[] = [];
   for (const platform of Object.keys(API_KEY_ENV) as Platform[]) {
-    const apiKey = env[API_KEY_ENV[platform]] || rowValue(rows, `api_key.${platform}`);
+    const { apiKey, baseUrl } = resolvePlatformAccess(platform, env, rowValue(rows, `api_key.${platform}`));
     if (!apiKey) {
       skipped.push(platform);
       continue;
@@ -80,7 +123,7 @@ export async function loadRunConfig(env = process.env): Promise<RunConfig> {
       platform,
       apiKey,
       model: env[MODEL_ENV[platform]] || rowValue(rows, `model.${platform}`) || DEFAULT_MODELS[platform],
-      baseUrl: env[BASE_URL_ENV[platform]] || undefined,
+      baseUrl,
     });
   }
   const samples = positiveInt(env.SAMPLES_PER_PROMPT ?? rowValue(rows, "samples_per_prompt"), DEFAULT_SAMPLES, "samples_per_prompt");
@@ -130,7 +173,7 @@ export type SettingsView = {
   platforms: {
     platform: Platform;
     /** 키를 어디서 읽는지. 키 값은 화면에 내보내지 않는다 */
-    keySource: "env" | "saved" | "none";
+    keySource: KeySource;
     model: string;
     modelSource: "env" | "saved" | "default";
   }[];
@@ -146,12 +189,21 @@ export type SettingsView = {
 
 export async function loadSettingsView(env = process.env): Promise<SettingsView> {
   const rows = await loadSettingRows();
+  const gateway = gatewayPlatforms(env);
   const platforms = (Object.keys(API_KEY_ENV) as Platform[]).map((platform) => {
     const envModel = env[MODEL_ENV[platform]];
     const savedModel = rows.get(`model.${platform}`)?.value;
+    // 화면용이라 저장 키를 복호화하지 않고 있는지만 본다.
+    const keySource: KeySource = gateway.includes(platform)
+      ? "gateway"
+      : env[API_KEY_ENV[platform]]
+        ? "env"
+        : rows.has(`api_key.${platform}`)
+          ? "saved"
+          : "none";
     return {
       platform,
-      keySource: env[API_KEY_ENV[platform]] ? ("env" as const) : rows.has(`api_key.${platform}`) ? ("saved" as const) : ("none" as const),
+      keySource,
       model: envModel || savedModel || DEFAULT_MODELS[platform],
       modelSource: envModel ? ("env" as const) : savedModel ? ("saved" as const) : ("default" as const),
     };

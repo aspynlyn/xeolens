@@ -127,7 +127,8 @@ export type SettingsOut = {
   platforms: {
     platform: Platform;
     /** 키를 어디서 읽는지. 키 값은 내보내지 않는다 */
-    keySource: "env" | "saved" | "none";
+    /** gateway: AI 게이트웨이가 키를 들고 있고 이 도구는 게이트웨이 토큰만 보낸다 */
+    keySource: "env" | "saved" | "gateway" | "none";
     model: string;
     modelSource: "env" | "saved" | "default";
   }[];

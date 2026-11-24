@@ -131,6 +131,8 @@ curl -s http://localhost:3000/api/health
 | `API_WRITE_TOKEN` | API 읽기·쓰기 토큰 |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` | 플랫폼 키. 화면에서 넣어도 된다. 환경 변수가 우선 |
 | `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
+| `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN` | AI 게이트웨이를 거쳐 부를 때. 아래 "AI 게이트웨이" 참고 |
+| `AI_GATEWAY_PLATFORMS` | 게이트웨이로 보낼 플랫폼(`chatgpt,gemini,perplexity` 중). 비우면 셋 다 |
 | `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
 | `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |
 | `SCHEDULE_HOUR` | 정기 실행 시각(0~23). 주면 간격을 일 단위로 올려 그날 그 시각 이후에 돈다. 그 시각에 꺼져 있었으면 켜진 뒤 바로 돈다. 비우면 시각 상관없음 |
@@ -146,6 +148,28 @@ curl -s http://localhost:3000/api/health
 ```bash
 docker compose up -d --no-deps web worker
 ```
+
+### AI 게이트웨이
+
+플랫폼 키를 이 도구에 두지 않고, 키를 모아 둔 게이트웨이(사내 프록시 등)를 거쳐 부를 수 있다.
+
+```bash
+AI_GATEWAY_URL=https://ai-gateway.internal
+AI_GATEWAY_TOKEN=...            # 게이트웨이가 받는 토큰
+# AI_GATEWAY_PLATFORMS=chatgpt,gemini   # 일부만 보낼 때
+```
+
+- 게이트웨이로 보내는 플랫폼은 진짜 키 대신 `AI_GATEWAY_TOKEN` 을 보낸다. 저장된 키나 `*_API_KEY` 는 쓰지 않는다.
+- 게이트웨이는 각 플랫폼의 **원래 API 를 그대로** 받아 넘겨야 한다. 이 도구는 원래 응답에서 인용 링크를 뽑기 때문에, 응답을 다른 형식으로 바꾸면 인용이 빠진다.
+
+| 플랫폼 | 이 도구가 부르는 곳 | 토큰이 실리는 헤더 |
+|---|---|---|
+| ChatGPT | `{URL}/v1/responses` | `Authorization: Bearer` |
+| Gemini | `{URL}/v1beta/models/{모델}:generateContent` | `x-goog-api-key` |
+| Perplexity | `{URL}/v1/agent` | `Authorization: Bearer` |
+
+- 게이트웨이가 플랫폼마다 경로를 나눠 받으면 `OPENAI_BASE_URL` 처럼 플랫폼별 주소를 같이 준다. 그쪽이 우선한다.
+- 설정 화면에는 키 출처가 "AI 게이트웨이"로 보이고, 화면에서 키를 넣는 칸은 막힌다.
 
 ### 운영 DB 에 붙일 때
 
@@ -223,9 +247,15 @@ API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 �
 pnpm install
 pnpm test          # 단위 테스트
 pnpm typecheck
-pnpm dev           # DATABASE_URL 필요
-pnpm worker
+pnpm dev:direct    # 플랫폼 키로 직접 부른다
+pnpm dev:gateway   # AI 게이트웨이를 거쳐 부른다(AI_GATEWAY_URL, AI_GATEWAY_TOKEN 필요)
 ```
+
+- 둘 다 web 과 worker 를 개발 모드로 함께 띄우고, 마이그레이션을 먼저 돌린다. Ctrl+C 로 같이 내린다.
+- `DATABASE_URL` 이 없으면 compose 의 db 를 `127.0.0.1:5433`(`DEV_DB_PORT` 로 바꿈)에 띄워 붙는다. 있으면 그 DB 에 붙는다.
+- `dev:direct` 는 `.env` 에 게이트웨이 설정이 같이 있어도 무시한다. 한 `.env` 로 두 모드를 오갈 수 있다.
+- `docker compose up` 으로 web·worker 가 이미 떠 있으면 내리고 쓴다. 같은 DB 에 worker 가 둘이 된다.
+- 하나씩 띄우려면 `pnpm dev`, `pnpm worker`(둘 다 `DATABASE_URL` 필요).
 
 - 키 없이 수집 흐름을 돌려 보려면 가짜 API 서버를 띄우고 `OPENAI_BASE_URL` 등을 그 주소로 준다: `pnpm tsx scripts/fake-ai-server.ts`
 - 통합 테스트: 빈 DB 를 `DATABASE_URL` 로 주고 `pnpm build && pnpm test:integration`. 마이그레이션, 가짜 AI 서버로 수집 1회, API 응답까지 확인한다. CI 는 이것과 함께 마이그레이션 누락 검사, 이미지 빌드 후 `/api/health` 확인을 돌린다.

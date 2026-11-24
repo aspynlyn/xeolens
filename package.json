@@ -7,6 +7,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "dev:direct": "tsx scripts/dev.ts direct",
+    "dev:gateway": "tsx scripts/dev.ts gateway",
     "build": "next build",
     "start": "next start",
     "worker": "tsx src/worker/index.ts",

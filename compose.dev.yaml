@@ -1,0 +1,7 @@
+# pnpm dev:direct / dev:gateway 가 내장 db 를 띄울 때만 덧붙인다.
+# db 를 이 컴퓨터(127.0.0.1)에만 열어서 개발 모드 web·worker 가 붙게 한다.
+# 5432 를 쓰는 Postgres 가 이미 있을 수 있어 기본은 5433 이다.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${DEV_DB_PORT:-5433}:5432"

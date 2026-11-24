@@ -50,6 +50,11 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - 모델은 환경 변수(`OPENAI_MODEL` 등) > 설정(`model.<플랫폼>`) > 기본값 순으로 정한다.
 - 일시 오류(429, 5xx, 네트워크)는 한 번 더 시도한다. 호출 하나의 제한 시간은 120초.
 - `*_BASE_URL` 로 주소를 바꿀 수 있다(프록시, 개발용 `scripts/fake-ai-server.ts`).
+- AI 게이트웨이: `AI_GATEWAY_URL` 을 주면 그 플랫폼들(`AI_GATEWAY_PLATFORMS`, 기본 셋 다)은 진짜 키 대신 `AI_GATEWAY_TOKEN` 을 보내고 게이트웨이 주소로 부른다. 키를 한곳(게이트웨이)에 모아 두고 여러 도구가 같이 쓰게 하려는 것이다.
+  - 저장된 키·`*_API_KEY` 는 쓰지 않는다. 진짜 키가 게이트웨이로 흘러가지 않게 한다.
+  - 게이트웨이는 원래 API 를 그대로 넘겨야 한다. 응답 형식을 바꾸면 인용을 못 뽑는다.
+  - 플랫폼별 `*_BASE_URL` 이 게이트웨이 주소보다 우선한다(게이트웨이가 경로를 나눌 때).
+  - 토큰 없이 URL 만 주거나 모르는 플랫폼을 적으면 설정을 읽을 때 오류로 멈춘다.
 
 - **근사치라는 점을 화면에 쓴다.** API 답변은 사람이 앱에서 받는 답변과 같지 않다. 이 도구가 재는 건 "같은 질문을 API로 했을 때의 노출"이다.
 - **표본**: 같은 질문도 매번 답이 다르다. 실행 한 번에 질문 x 플랫폼마다 N번(기본 3) 묻는다. 지표 옆에 표본 수를 같이 보여준다.
@@ -189,7 +194,9 @@ settings      key (pk), value, encrypted bool
 - 운영 DB 에 붙일 때: `DB_POOL_MAX` 로 연결 수를 줄이고, pgbouncer transaction 모드면 `DB_PGBOUNCER=true`(prepared statement 끔, 세션 잠금 대신 한 곳에서만 마이그레이션).
 - 포트는 `PORT`(호스트 쪽), 기본 3000. 컨테이너 안은 항상 3000.
 
-환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능)
+환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능), `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN`, `AI_GATEWAY_PLATFORMS`(게이트웨이를 쓸 때)
+
+- 개발 모드: `pnpm dev:direct`(플랫폼 키로 직접), `pnpm dev:gateway`(게이트웨이로). `scripts/dev.ts` 가 web·worker 를 함께 띄운다. `DATABASE_URL` 이 없으면 `compose.dev.yaml` 을 덧붙여 db 를 127.0.0.1 에만 열고 붙는다(기본 compose 는 db 포트를 열지 않는다).
 
 ## 9. 화면 (자체 UI)
 
@@ -204,7 +211,7 @@ settings      key (pk), value, encrypted bool
 디자인은 새로 만든다. 다른 제품 화면을 참고 이미지로도 레포에 두지 않는다.
 
 - v1 은 로그인이 없다. 화면에서 키·브랜드·질문을 바꿀 수 있으므로 공개망에 그대로 열지 않는다(사내망, VPN, 앞단 인증 뒤에 둔다).
-- API 키는 화면에 다시 보여주지 않는다. 어디서 읽는지(환경 변수·저장됨·없음)만 보여준다.
+- API 키는 화면에 다시 보여주지 않는다. 어디서 읽는지(환경 변수·저장됨·AI 게이트웨이·없음)만 보여준다.
 - `APP_SECRET` 이 없거나 32자보다 짧으면 화면에서 키 저장을 막고 이유를 띄운다. 환경 변수로 준 키는 그대로 쓴다.
 
 ## 10. 진행 순서

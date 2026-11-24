@@ -18,7 +18,7 @@ import { DEFAULT_INSTRUCTIONS } from "@/suggest/instructions";
 
 export const dynamic = "force-dynamic";
 
-const KEY_SOURCE = { env: "환경 변수", saved: "저장됨(암호화)", none: "없음" } as const;
+const KEY_SOURCE = { env: "환경 변수", saved: "저장됨(암호화)", gateway: "AI 게이트웨이", none: "없음" } as const;
 const MODEL_SOURCE = { env: "환경 변수", saved: "저장값", default: "기본값" } as const;
 
 export default async function SetupPage() {
@@ -55,8 +55,10 @@ export default async function SetupPage() {
                   name="apiKey"
                   type="password"
                   autoComplete="off"
-                  placeholder={p.keySource === "env" ? "환경 변수 값을 씁니다" : "붙여넣기"}
-                  disabled={!view.appSecretOk || p.keySource === "env"}
+                  placeholder={
+                    p.keySource === "env" ? "환경 변수 값을 씁니다" : p.keySource === "gateway" ? "게이트웨이가 키를 갖고 있습니다" : "붙여넣기"
+                  }
+                  disabled={!view.appSecretOk || p.keySource === "env" || p.keySource === "gateway"}
                 />
               </label>
               <label>
