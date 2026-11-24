@@ -1,16 +1,19 @@
 // 실제 Postgres 로 수집 흐름 전체를 한 번 돌려 본다. CI 와 로컬에서 같이 쓴다.
 //   DATABASE_URL=<빈 DB> pnpm build && pnpm test:integration
-// 하는 일: 마이그레이션 → 가짜 AI 서버·web·worker 띄우기 → 쓰기 API 로 브랜드·질문 넣기
-//         → 실행 요청 → worker 가 끝낼 때까지 기다리기 → 읽기 API 응답 확인.
+// 하는 일: 마이그레이션 → 가짜 AI 서버·가짜 자사 사이트·web·worker 띄우기 → 쓰기 API 로 브랜드·질문 넣기
+//         → 실행 요청 → worker 가 끝낼 때까지 기다리기 → 읽기 API 응답 확인 → GEO 진단 요청과 결과 확인.
 // 키는 필요 없다. 가짜 AI 서버가 정해진 답을 준다(scripts/fake-ai-server.ts).
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Overview, RunRow, CitationsReport, SettingsOut } from "../packages/types/index";
+import type { AuditReport, AuditRow, Overview, RunRow, CitationsReport, SettingsOut } from "../packages/types/index";
 
 const WEB_PORT = Number(process.env.IT_WEB_PORT) || 3517;
 const AI_PORT = Number(process.env.IT_AI_PORT) || 4517;
+const SITE_PORT = Number(process.env.IT_SITE_PORT) || 4518;
+const SITE = `http://127.0.0.1:${SITE_PORT}`;
 const BASE = `http://127.0.0.1:${WEB_PORT}`;
 const READ = "it-read-token";
 const WRITE = "it-write-token";
@@ -37,6 +40,10 @@ const env = {
   SCHEDULE_INTERVAL_HOURS: "0",
   WORKER_POLL_SECONDS: "1",
   FAKE_AI_PORT: String(AI_PORT),
+  // GEO 진단은 아래 가짜 자사 사이트에서 시작한다
+  AUDIT_START_URLS: `${SITE}/`,
+  AUDIT_DELAY_MS: "0",
+  AUDIT_MAX_PAGES: "10",
   PORT: String(WEB_PORT),
 };
 
@@ -86,8 +93,28 @@ async function waitFor<T>(what: string, fn: () => Promise<T | undefined>, second
 
 const close = (a: number | null, b: number) => a !== null && Math.abs(a - b) < 1e-9;
 
+// 가짜 자사 사이트. 검색 크롤러를 막은 경로, 인용 차단 지시어, 빈 앱 껍데기를 하나씩 둔다.
+const LONG = "에이크미 요금제 안내 ".repeat(120);
+const SITE_PAGES: Record<string, [string, string]> = {
+  "/robots.txt": ["text/plain", `User-agent: *\nDisallow:\n\nUser-agent: PerplexityBot\nDisallow: /private\n\nSitemap: ${SITE}/sitemap.xml\n`],
+  "/sitemap.xml": ["application/xml", `<urlset><url><loc>${SITE}/guide</loc></url><url><loc>${SITE}/private/plan</loc></url></urlset>`],
+  "/": ["text/html", `<html lang="ko"><body><p>${LONG}</p><h2>안내</h2><a href="/app">앱</a></body></html>`],
+  "/guide": [
+    "text/html",
+    `<html><head><script type="application/ld+json">{"@type":"Article","dateModified":"2026-11-20"}</script></head><body><h2>개통</h2><p>${LONG}</p></body></html>`,
+  ],
+  "/private/plan": ["text/html", `<html><head><meta name="robots" content="nosnippet"></head><body><p>${LONG}</p></body></html>`],
+  "/app": ["text/html", `<html><body><div id="root"></div></body></html>`],
+};
+const site = createServer((req, res) => {
+  const page = SITE_PAGES[(req.url ?? "/").split("?")[0]!];
+  if (!page) return void res.writeHead(404).end();
+  res.writeHead(200, { "content-type": `${page[0]}; charset=utf-8` }).end(page[1]);
+});
+
 async function main() {
   await run("pnpm", ["db:migrate"]);
+  await new Promise<void>((resolve) => site.listen(SITE_PORT, "127.0.0.1", resolve));
 
   start("fake-ai", "pnpm", ["exec", "tsx", "scripts/fake-ai-server.ts"]);
   start("web", "pnpm", ["exec", "next", "start", "-p", String(WEB_PORT)]);
@@ -157,6 +184,32 @@ async function main() {
   assert.ok(domains.includes("acme.test") && domains.includes("bolt.test"), `인용 도메인: ${domains.join(", ")}`);
   console.log("✓ /api/v1/citations");
 
+  // GEO 진단: 가짜 자사 사이트를 자사 도메인에 넣고 진단을 돌린다.
+  // 가짜 AI 답이 인용한 www.acme.test 페이지는 실제로 없는 주소라 연결 실패로 partial 이어야 한다.
+  const ownId = (own.json as { id: number }).id;
+  assert.equal((await call("PATCH", `/api/v1/brands/${ownId}`, WRITE, { domains: ["acme.test", "127.0.0.1"] })).status, 200);
+  assert.equal((await call("GET", "/api/v1/site-audits/latest", READ)).status, 404);
+  assert.equal((await call("POST", "/api/v1/site-audits", READ)).status, 403);
+  const audit = await call<{ id: number }>("POST", "/api/v1/site-audits", WRITE);
+  assert.equal(audit.status, 200);
+  const auditDone = await waitFor("GEO 진단 완료", async () => {
+    const r = await call<{ audits: AuditRow[] }>("GET", "/api/v1/site-audits", READ);
+    const row = r.json.audits.find((x) => x.id === audit.json.id);
+    return row && row.status !== "queued" && row.status !== "running" ? row : undefined;
+  });
+  assert.equal(auditDone.status, "partial", `진단 상태: ${auditDone.status} ${auditDone.error ?? ""}`);
+  const report = await call<AuditReport>("GET", "/api/v1/site-audits/latest", READ);
+  assert.equal(report.status, 200);
+  const findingOf = (path: string, check: string) =>
+    report.json.pages.find((p) => p.url === `${SITE}${path}`)?.findings.find((f) => f.check === check)?.result;
+  assert.equal(findingOf("/private/plan", "ai_crawler_access"), "fail");
+  assert.equal(findingOf("/private/plan", "snippet_controls"), "fail");
+  assert.equal(findingOf("/app", "server_text"), "fail");
+  assert.equal(findingOf("/guide", "structured_data"), "pass");
+  assert.ok(report.json.pages.some((p) => p.cited && p.error), "인용된 자사 페이지를 먼저 읽고 실패를 남겨야 한다");
+  assert.ok(report.json.passRate !== null && report.json.passRate > 0 && report.json.passRate < 1, `통과율 ${report.json.passRate}`);
+  console.log(`✓ GEO 진단 ${auditDone.id} partial, 통과율 ${(report.json.passRate! * 100).toFixed(1)}%`);
+
   for (const path of ["/api/v1/prompts", "/api/v1/tags", "/api/v1/brands", "/api/v1/domain-labels"]) {
     assert.equal((await call("GET", path, READ)).status, 200, path);
   }
@@ -170,6 +223,7 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
+    site.close();
     for (const c of children) {
       try {
         if (c.pid) process.kill(-c.pid, "SIGTERM");

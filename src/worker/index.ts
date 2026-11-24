@@ -2,7 +2,10 @@
 // - 주기마다 정기 실행이 밀렸는지 보고 queued 로 넣는다(SCHEDULE_INTERVAL_HOURS=0 이면 끈다).
 //   SCHEDULE_HOUR 를 주면 그 시각(TZ 기준) 이후에만 넣는다.
 // - queued 실행을 하나씩 가져가 처리한다.
+// - GEO 진단(site_audits)도 같은 주기로 넣고 실행 다음에 하나씩 처리한다.
 import { getDb } from "../db/client";
+import { executeAudit } from "../geo/audit";
+import { claimNextAudit, enqueueScheduledAuditIfDue, failStaleAudits } from "../geo/queue";
 import { claimNextRun, enqueueScheduledIfDue, failStaleRuns } from "../runner/queue";
 import { executeRun } from "../runner/run";
 import { loadSchedule } from "../settings";
@@ -12,11 +15,17 @@ const POLL_MS = Math.max(1, Number(process.env.WORKER_POLL_SECONDS) || 30) * 100
 let stopping = false;
 
 async function tick() {
-  const scheduled = await enqueueScheduledIfDue(await loadSchedule());
+  const schedule = await loadSchedule();
+  const scheduled = await enqueueScheduledIfDue(schedule);
   if (scheduled) console.log(`[worker] 정기 실행 ${scheduled} 예약`);
+  const audit = await enqueueScheduledAuditIfDue(schedule);
+  if (audit) console.log(`[worker] 정기 GEO 진단 ${audit} 예약`);
 
   for (let id = await claimNextRun(); id !== null && !stopping; id = await claimNextRun()) {
     await executeRun(id);
+  }
+  for (let id = await claimNextAudit(); id !== null && !stopping; id = await claimNextAudit()) {
+    await executeAudit(id);
   }
 }
 
@@ -25,6 +34,8 @@ async function main() {
   await sql`select 1`;
   const stale = await failStaleRuns();
   if (stale) console.log(`[worker] 중단된 실행 ${stale}개를 failed 로 닫음`);
+  const staleAudits = await failStaleAudits();
+  if (staleAudits) console.log(`[worker] 중단된 GEO 진단 ${staleAudits}개를 failed 로 닫음`);
   console.log(`[worker] 시작. ${POLL_MS / 1000}초마다 확인`);
 
   const shutdown = () => {

@@ -153,3 +153,58 @@ export type SuggestionsOut = {
   candidates: { text: string; tags: string[]; kind: string; source: "template" | "generated" }[];
   dropped: { text: string; reason: string }[];
 };
+
+// ---------- GEO 진단 (DESIGN.md 4-2절) ----------
+
+export type FindingResult = "pass" | "warn" | "fail" | "info";
+export type GeoCheck =
+  | "robots_txt"
+  | "llms_txt"
+  | "page_fetch"
+  | "ai_crawler_access"
+  | "snippet_controls"
+  | "server_text"
+  | "structured_data"
+  | "content_dates"
+  | "heading_structure";
+
+export type AuditRow = {
+  id: number;
+  trigger: "schedule" | "manual";
+  status: "queued" | "running" | "ok" | "partial" | "failed";
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  rulesVersion: number;
+  plannedPages: number;
+  donePages: number;
+};
+
+export type AuditFindingOut = { check: GeoCheck; result: FindingResult; detail: Record<string, unknown> | null };
+
+export type AuditPageOut = {
+  id: number;
+  url: string;
+  finalUrl: string | null;
+  statusCode: number | null;
+  error: string | null;
+  /** AI 답변에 인용된 적이 있는 페이지 */
+  cited: boolean;
+  /** robots.txt 가 이 도구를 막아 읽지 않음 */
+  skipped: boolean;
+  findings: AuditFindingOut[];
+};
+
+export type AuditReport = {
+  audit: AuditRow;
+  /** 통과 / (통과 + 경고 + 실패). info 는 뺀다. 판정이 없으면 null */
+  passRate: number | null;
+  counts: Record<FindingResult, number>;
+  /** 직전에 끝난 진단(같은 규칙 판 기준이 아닐 수 있다) */
+  previous: { id: number; passRate: number | null } | null;
+  checks: { check: GeoCheck; pass: number; warn: number; fail: number; info: number; passRate: number | null }[];
+  /** 크롤러마다 막힌 페이지 수(ai_crawler_access 를 판정한 페이지 기준) */
+  crawlers: { agent: string; platform: Platform; role: "search" | "user" | "training"; pages: number; blocked: number }[];
+  sites: { host: string; findings: AuditFindingOut[] }[];
+  pages: AuditPageOut[];
+};

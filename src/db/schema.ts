@@ -142,3 +142,68 @@ export const settings = pgTable("settings", {
   value: text("value").notNull(),
   encrypted: boolean("encrypted").notNull().default(false),
 });
+
+// GEO 진단(DESIGN.md 4-2절). 자사 도메인 페이지를 읽어 AI 검색이 읽고 인용할 수 있는지 규칙으로 본다.
+// 페이지에서 뽑은 사실(facts)과 판정(audit_findings)을 나눠 둬서, 규칙이 바뀌면 다시 읽지 않고 재판정한다.
+export const AUDIT_STATUSES = RUN_STATUSES;
+export const FINDING_RESULTS = ["pass", "warn", "fail", "info"] as const;
+export type FindingResult = (typeof FINDING_RESULTS)[number];
+
+export const siteAudits = pgTable(
+  "site_audits",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    trigger: text("trigger").notNull(),
+    status: text("status").notNull().default("queued"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    error: text("error"),
+    /** 판정 규칙 판. 규칙을 바꾸면 올리고 재판정한다 */
+    rulesVersion: integer("rules_version").notNull().default(0),
+    /** 사이트 단위 사실(robots.txt, llms.txt, 사이트맵). 호스트별 */
+    siteFacts: jsonb("site_facts"),
+    plannedPages: integer("planned_pages").notNull().default(0),
+    donePages: integer("done_pages").notNull().default(0),
+  },
+  () => [
+    check("site_audits_trigger_check", inList("trigger", RUN_TRIGGERS)),
+    check("site_audits_status_check", inList("status", AUDIT_STATUSES)),
+  ],
+);
+
+export const auditPages = pgTable(
+  "audit_pages",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    auditId: integer("audit_id").notNull().references(() => siteAudits.id),
+    url: text("url").notNull(),
+    finalUrl: text("final_url"),
+    statusCode: integer("status_code"),
+    /** 못 읽었으면 이유. facts 는 null */
+    error: text("error"),
+    facts: jsonb("facts"),
+    /** 이 페이지가 AI 답변에 인용된 적이 있어 먼저 읽었는지 */
+    cited: boolean("cited").notNull().default(false),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("audit_pages_url_unique").on(t.auditId, t.url)],
+);
+
+export const auditFindings = pgTable(
+  "audit_findings",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    auditId: integer("audit_id").notNull().references(() => siteAudits.id),
+    /** 사이트 단위 검사면 null */
+    pageId: integer("page_id").references(() => auditPages.id),
+    /** 사이트 단위 검사의 호스트 */
+    host: text("host").notNull(),
+    check: text("check").notNull(),
+    result: text("result").notNull(),
+    detail: jsonb("detail"),
+  },
+  (t) => [
+    check("audit_findings_result_check", inList("result", FINDING_RESULTS)),
+    index("audit_findings_audit_idx").on(t.auditId, t.check),
+  ],
+);

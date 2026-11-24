@@ -7,6 +7,7 @@ Self-hosted tracker for how often AI answer engines mention your brand and which
 - 등록한 질문을 각 플랫폼 공식 API 에 웹 검색을 켠 채로 묻고, 답변 원문과 인용 출처를 쌓는다.
 - 브랜드 언급·순위·인용 도메인을 규칙으로 판정한다. 같은 답변이면 언제 다시 계산해도 같은 숫자가 나온다.
 - 노출률, 언급 점유율, 평균 언급 순위, 자사 인용 비중을 기간·플랫폼별로 보여 준다.
+- GEO 진단: 자사 사이트를 읽어 AI 검색 크롤러가 들어올 수 있는지, 인용을 막는 설정은 없는지, 자바스크립트 없이 본문이 읽히는지 등을 규칙으로 판정한다. AI 가 인용한 자사 페이지를 먼저 본다.
 - 데이터는 내 Postgres 에 남고, API 로 다른 시스템에 붙일 수 있다.
 
 > 같은 질문을 API 로 물었을 때의 노출을 잰다. 사람이 앱에서 받는 답과는 다를 수 있으니 숫자는 근사치로 본다.
@@ -86,6 +87,7 @@ curl -s http://localhost:3000/api/health
 | 질문별 | 질문 x 플랫폼 노출률, 1위 브랜드. 누르면 답변 원문·언급 순위·인용 목록 |
 | 인용 | 유형별 비중, 경쟁사만 인용된 질문, 도메인 순위 |
 | 태그 사분면 | 태그별 노출률과 자사 인용 비중 |
+| GEO 진단 | 통과율(직전 진단과 비교), AI 크롤러 허용표, AI 가 인용한 페이지의 문제, 검사별·페이지별 결과, 지금 진단 |
 | 실행 이력 | 상태, 실패 이유, 지금 실행 |
 | 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기와 시각, 브랜드, 도메인 유형 |
 
@@ -110,6 +112,27 @@ curl -s http://localhost:3000/api/health
 - 도메인 유형: 브랜드 도메인이면 자사·경쟁사, 아니면 도메인 유형 목록(매체·소셜·커머스, 기본 목록 포함)으로, 없으면 기타.
 - 별칭을 바꾼 뒤 지난 답변에도 반영하려면 다시 판정을 돌린다(`pnpm cli rejudge` 또는 `POST /api/v1/rejudge`).
 
+## GEO 진단
+
+AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽을 수 있어야 한다. 자사 브랜드 도메인(하위 도메인 포함) 안의 페이지만 읽고, LLM 없이 규칙으로 판정한다.
+
+- 읽는 순서: AI 답변에 인용된 자사 페이지 → 첫 페이지 → 사이트맵 → 페이지 안 링크. 기본 50쪽, 0.5초 간격으로 하나씩.
+- robots.txt 가 이 도구(`xeolens`)를 막은 페이지는 읽지 않는다. 자바스크립트는 돌리지 않는다.
+- 정기 실행과 같은 주기로 돌고, 화면의 "지금 진단"이나 API 로 바로 돌릴 수 있다.
+
+| 검사 | 판정 |
+|---|---|
+| AI 크롤러 허용 | robots.txt 해석. 답변용 검색 크롤러(OAI-SearchBot, Googlebot, PerplexityBot)가 막히면 실패, 사용자 요청용(ChatGPT-User, Perplexity-User)은 경고. 학습용(GPTBot, Google-Extended)은 보여만 준다 |
+| 인용 차단 지시어 | meta robots·X-Robots-Tag 의 noindex, nosnippet, max-snippet:0 이면 실패 |
+| JS 없이 읽히는 본문 | 받은 HTML 본문 400자 이상 통과, 100자 미만 실패 |
+| 구조화 데이터 | JSON-LD 없으면 경고, 깨졌으면 실패 |
+| 날짜 정보 | 발행일·수정일이 기계가 읽는 형태로 없으면 경고 |
+| 제목 구조 | 본문 1000자 이상인데 H2·H3 가 없으면 경고 |
+| 페이지 응답, robots.txt | 못 읽으면 실패. robots.txt 가 서버 오류면 크롤러는 사이트 전체가 막힌 것으로 본다 |
+| llms.txt | 있는지만 표시 |
+
+통과율은 통과 / (통과 + 경고 + 실패)다. 제목·설명 길이 같은 일반 SEO 검사는 하지 않는다. 기준 전체는 [DESIGN.md](DESIGN.md) 4-2절.
+
 ## 비용
 
 1회 실행 API 호출 수 = 켜진 질문 수 x 키가 있는 플랫폼 수 x 표본 수(기본 3)
@@ -133,6 +156,9 @@ curl -s http://localhost:3000/api/health
 | `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
 | `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN` | AI 게이트웨이를 거쳐 부를 때. 아래 "AI 게이트웨이" 참고 |
 | `AI_GATEWAY_PLATFORMS` | 게이트웨이로 보낼 플랫폼(`chatgpt,gemini,perplexity` 중). 비우면 셋 다 |
+| `AUDIT_MAX_PAGES` | GEO 진단 한 번에 읽을 최대 페이지 수. 기본 50 |
+| `AUDIT_DELAY_MS` | GEO 진단에서 요청 사이 간격(ms). 기본 500 |
+| `AUDIT_START_URLS` | GEO 진단 시작 주소(쉼표로 여럿). 첫 페이지가 루트가 아닐 때. 자사 도메인이어야 한다 |
 | `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
 | `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |
 | `SCHEDULE_HOUR` | 정기 실행 시각(0~23). 주면 간격을 일 단위로 올려 그날 그 시각 이후에 돈다. 그 시각에 꺼져 있었으면 켜진 뒤 바로 돈다. 비우면 시각 상관없음 |
@@ -209,6 +235,8 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `GET /api/v1/citations` | 도메인 순위, 유형별 비중, 경쟁사만 인용된 질문 |
 | `GET /api/v1/tags` | 태그 사분면 |
 | `GET /api/v1/runs?limit=` | 실행 이력 |
+| `GET /api/v1/site-audits?limit=` | GEO 진단 이력 |
+| `GET /api/v1/site-audits/latest`, `/site-audits/:id` | GEO 진단 결과(통과율, 크롤러별, 검사별, 페이지별) |
 | `GET /api/v1/brands`, `/domain-labels`, `/settings` | 설정 상태(API 키 값은 내보내지 않음) |
 
 지표 요청 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함), `platform`. 기본은 최근 7일.
@@ -226,6 +254,7 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `POST /api/v1/suggestions` | `{ "companyName", "industry", "website"?, "competitors"?, "method"? }` 후보만 돌려준다 |
 | `POST /api/v1/runs` | 실행 요청. 외부 cron 은 `?trigger=schedule` |
 | `POST /api/v1/rejudge` | 저장된 답변 전체 다시 판정 |
+| `POST /api/v1/site-audits` | GEO 진단 요청. 외부 cron 은 `?trigger=schedule` |
 
 API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 도구)나 자체 화면에서만 넣는다.
 
@@ -238,6 +267,7 @@ API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 �
 - 언급 판정은 별칭 문자열 매칭이라 등록하지 않은 표기(띄어쓰기 변형, 오타)는 놓친다. 별칭을 보태고 다시 판정한다.
 - Gemini 출처 주소는 구글 리다이렉트 주소라 실제 주소로 풀어서 저장한다. 풀지 못하면 리다이렉트 주소가 그대로 남는다.
 - 구글 AI 개요, 네이버 AI 브리핑 등 공식 API 가 없는 곳은 수집하지 않는다.
+- GEO 진단은 서버가 준 HTML 만 본다. 자바스크립트로 그리는 내용은 본문으로 세지 않는다(AI 크롤러 대부분과 같다). 크롤러가 실제로 들어왔는지(서버 로그)는 보지 않는다.
 - ChatGPT·Perplexity 수집기는 공식 문서(2026-11)를 따라 만들었고 Gemini 수집기만 실제 키로 확인했다. 문제를 찾으면 이슈로 알려 주면 좋겠다.
 - 화면에는 로그인이 없다. 키·브랜드·질문을 바꿀 수 있으므로 공개망에 그대로 열지 말고 사내망, VPN, 앞단 인증 뒤에 둔다.
 

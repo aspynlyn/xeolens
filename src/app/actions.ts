@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createBrand, deleteDomainLabel as removeLabel, updateBrand, upsertDomainLabel } from "@/admin/brands";
 import { addPrompts, updatePromptFields } from "@/admin/prompts";
 import { DOMAIN_TYPES, PLATFORMS, type Platform } from "@/db/schema";
+import { enqueueAudit } from "@/geo/queue";
 import { enqueueRun } from "@/runner/queue";
 import { deleteApiKeySetting, saveSetting, updateSettings } from "@/settings";
 
@@ -127,6 +128,11 @@ export async function saveRunSettings(_: ActionResult, form: FormData): Promise<
 }
 
 // ---------- 실행 ----------
+
+export async function requestAudit(): Promise<void> {
+  await enqueueAudit("manual");
+  revalidatePath("/site");
+}
 
 export async function requestRun(): Promise<void> {
   await enqueueRun("manual");

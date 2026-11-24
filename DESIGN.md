@@ -9,7 +9,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 ## 0. 배경
 
 - 목표 사용감: `docker compose up` 하면 뜨고, 브라우저에서 API 키를 넣으면 분석이 나온다.
-- SEO·GEO 지표는 어느 도구나 비슷하다. 이 도구는 AEO(AI 답변 추적)에 집중한다.
+- SEO 지표는 어느 도구나 비슷하다. 이 도구는 AEO(AI 답변 추적)와, 그 답변에 우리 사이트가 인용될 수 있는지 보는 GEO 진단에 집중한다.
 - 셀프호스팅이라 답변 원문과 지표가 내 DB 에 남는다. 판정 규칙과 계산식은 공개돼 있다.
 
 ## 1. 원칙
@@ -26,9 +26,11 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - 지표 계산(SQL 뷰)과 HTTP API(읽기 + 설정 쓰기)
 - 단순한 자체 UI: 설정, 질문 관리, 개요, 질문별, 인용, 태그 사분면, 실행 이력
 - 질문 제안: 회사 정보로 추적할 질문 후보를 만들어 주고, 사람이 골라 저장(4-1절)
+- GEO 진단: 자사 사이트를 읽어 AI 검색이 읽고 인용할 수 있는지 규칙으로 판정(4-2절)
 
 ### v1에서 빼는 것
-- SEO·GEO 사이트 진단 체크리스트
+- SEO 페이지 검사(제목·설명 길이, H1, canonical, 깨진 링크 등). 흔한 SEO 도구가 이미 하는 일이라 넣지 않는다(2026-11-24 결정)
+- 검색 실적(서치콘솔 등의 클릭·검색어·색인) 수집
 - LLM 이 써 주는 개선 제안
 - pgvector, 임베딩 (v2 후보: 비슷한 질문 묶어 태그 추천, 같은 질문의 답변 변화량, 경쟁사 인용 페이지와 비슷한 우리 페이지 찾기). 답변 원문을 다 저장하므로 나중에 채워 넣을 수 있다.
 - 구글 AI 개요, 네이버 AI 브리핑 수집. 공식 API 가 없어 외부 SERP API 나 직접 크롤링이 필요하다. 지원 업체·가격·약관을 조사한 뒤 v2 에서 다시 본다(2026-11-23 보류).
@@ -94,6 +96,43 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - 후보는 체크해서 고친 뒤 저장한다. 저장 전에는 아무것도 들어가지 않는다.
 - 저장한 질문은 출처(`manual`·`template`·`generated`)를 남긴다.
 
+## 4-2. GEO 진단 (결정적)
+
+AI 답변 엔진이 자사 페이지를 읽고 인용할 수 있는지 본다. LLM 을 쓰지 않는다. 페이지에서 뽑은 사실(`audit_pages.facts`)과 판정(`audit_findings`)을 나눠 저장해서, 기준을 바꾸면 다시 읽지 않고 재판정한다(`pnpm cli rejudge-geo <id>`, 판은 `site_audits.rules_version`).
+
+읽는 범위와 순서
+- 켜진 자사 브랜드의 도메인(하위 도메인 포함) 안에서만 읽는다. 리다이렉트로 밖에 닿으면 그 페이지는 읽지 않는다.
+- AI 답변에 인용된 자사 페이지(많이 인용된 순, 최대 절반) → 첫 페이지(`AUDIT_START_URLS` 로 바꿀 수 있음) → 사이트맵(robots.txt 의 Sitemap, 없으면 /sitemap.xml, index 는 5개까지) → 읽으며 찾은 같은 사이트 링크. 합쳐서 `AUDIT_MAX_PAGES`(기본 50)까지.
+- 한 번에 하나씩, `AUDIT_DELAY_MS`(기본 500) 간격. robots.txt 가 이 도구(`xeolens`, 없으면 `*`)를 막은 페이지는 읽지 않고 그렇게 기록한다.
+- 서버가 준 HTML 만 본다. 자바스크립트는 돌리지 않는다(AI 크롤러 대부분이 그렇다). 이미지·PDF 등은 건너뛴다.
+- 정기 실행과 같은 주기로 돌고(자사 도메인이 있을 때), `pnpm cli audit` 이나 API 로도 넣는다.
+
+robots.txt 는 RFC 9309 대로 해석한다. 이름이 맞는 그룹을 합치고 없으면 `*`, 가장 긴 규칙이 이기고 같으면 allow, 4xx 면 모두 허용, 5xx·연결 실패면 모두 막힘.
+
+AI 크롤러(`src/geo/robots.ts`): 역할에 따라 무게가 다르다.
+
+| 역할 | 크롤러 | 막혔을 때 |
+|---|---|---|
+| search: 답변에 인용할 색인 | OAI-SearchBot, Googlebot, PerplexityBot | 실패 |
+| user: 물었을 때 그 자리에서 읽음 | ChatGPT-User, Perplexity-User | 경고 |
+| training: 모델 학습 | GPTBot, Google-Extended | 판정 없이 보여만 준다(막는 것도 정당한 선택) |
+
+검사(`src/geo/checks.ts`). 결과는 pass·warn·fail·info.
+
+| 검사 | 단위 | 기준 |
+|---|---|---|
+| `robots_txt` | 사이트 | 읽힘 pass, 4xx info(모두 허용), 5xx·실패 fail |
+| `llms_txt` | 사이트 | 있는지만 info. 점수에 넣지 않는다 |
+| `page_fetch` | 페이지 | 200 HTML pass. 그 밖의 응답·연결 실패 fail(나머지 검사 안 함). robots 로 건너뜀·HTML 아님 info |
+| `ai_crawler_access` | 페이지 | 위 표. robots 로 건너뛴 페이지도 판정한다 |
+| `snippet_controls` | 페이지 | meta robots·googlebot·X-Robots-Tag 에 noindex, none, nosnippet, max-snippet:0 이 있으면 fail |
+| `server_text` | 페이지 | 본문(script·style 등 뺌) 400자 이상 pass, 100자 이상 warn, 그 밖 fail. 빈 앱 뿌리면 detail 에 표시 |
+| `structured_data` | 페이지 | JSON-LD 없음 warn, 깨진 블록 있음 fail, 그 밖 pass. 종류를 detail 에 |
+| `content_dates` | 페이지 | JSON-LD datePublished·dateModified, article:*_time 등 meta, `<time datetime>` 중 하나면 pass, 없으면 warn |
+| `heading_structure` | 페이지 | 본문 1000자 이상인 페이지만. H2·H3 가 있으면 pass, 없으면 warn |
+
+- 진단 상태: 읽은 페이지가 없으면 failed, 연결 실패가 있으면 partial, 그 밖 ok. 페이지가 404·500 인 건 진단 실패가 아니라 그 페이지의 `page_fetch` fail 이다.
+
 ## 5. 지표
 
 모두 기간과 플랫폼으로 거를 수 있다. "통합" 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐서 계산한다.
@@ -127,6 +166,10 @@ mentions      answer_id, brand_id, first_offset int, rank int
 citations     answer_id, url, domain, title, position int
 domain_labels domain (pk), type
 settings      key (pk), value, encrypted bool
+site_audits   id, trigger, status, started_at, finished_at, error, rules_version int,
+              site_facts jsonb (호스트별 robots.txt·llms.txt), planned_pages int, done_pages int
+audit_pages   id, audit_id, url, final_url, status_code, error, facts jsonb, cited bool, fetched_at
+audit_findings id, audit_id, page_id (사이트 단위면 null), host, check, result ('pass'|'warn'|'fail'|'info'), detail jsonb
 ```
 
 - API 키는 `settings` 에 `APP_SECRET` 으로 암호화(AES-256-GCM)해 저장한다. 환경 변수로 주면 그쪽을 우선한다.
@@ -161,6 +204,7 @@ settings      key (pk), value, encrypted bool
 ### 읽기 (읽기·쓰기 토큰 모두)
 
 - `GET /api/v1/overview`, `/prompts`, `/prompts/:id`, `/citations`, `/tags`, `/runs?limit=`
+- `GET /api/v1/site-audits?limit=`, `/site-audits/latest`, `/site-audits/:id`: GEO 진단 이력과 결과(4-2절). latest 는 가장 최근에 끝난 진단, 없으면 404
 - `GET /api/v1/brands`, `/domain-labels`, `/settings`
 - 지표 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함, 서버 `TZ` 기준), `platform`. 기본은 최근 7일. 잘못된 값은 400.
 
@@ -182,6 +226,7 @@ settings      key (pk), value, encrypted bool
 - 실행
   - `POST /api/v1/runs` (외부 cron 은 `?trigger=schedule`)
   - `POST /api/v1/rejudge`: 저장된 답변 전체의 언급을 지금 별칭으로 다시 판정
+  - `POST /api/v1/site-audits`: GEO 진단 요청 (외부 cron 은 `?trigger=schedule`)
 
 ## 8. 스택과 실행
 
@@ -207,6 +252,7 @@ settings      key (pk), value, encrypted bool
 5. 인용: 도메인 순위, 유형별 비중, 경쟁사만 인용된 질문
 6. 태그 사분면
 7. 실행 이력: 상태, 오류, 다시 실행
+8. GEO 진단: 통과율과 직전 비교, AI 크롤러 허용표, AI 가 인용한 페이지의 문제, 검사별·페이지별 결과, 진단 이력(4-2절)
 
 디자인은 새로 만든다. 다른 제품 화면을 참고 이미지로도 레포에 두지 않는다.
 

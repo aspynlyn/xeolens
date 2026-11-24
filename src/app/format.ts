@@ -35,3 +35,32 @@ export const STATUS_LABEL: Record<string, string> = {
 
 export const dateTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" }) : "–";
+
+// GEO 진단(DESIGN.md 4-2절)
+export const CHECK_LABEL: Record<string, string> = {
+  robots_txt: "robots.txt",
+  llms_txt: "llms.txt",
+  page_fetch: "페이지 응답",
+  ai_crawler_access: "AI 크롤러 허용",
+  snippet_controls: "인용 차단 지시어",
+  server_text: "JS 없이 읽히는 본문",
+  structured_data: "구조화 데이터",
+  content_dates: "날짜 정보",
+  heading_structure: "제목 구조",
+};
+
+export const CHECK_HELP: Record<string, string> = {
+  robots_txt: "서버 오류로 못 읽으면 크롤러는 사이트 전체가 막힌 것으로 봅니다",
+  llms_txt: "있는지만 보여줍니다. 통과율에 넣지 않습니다",
+  page_fetch: "200 으로 HTML 을 돌려주는지",
+  ai_crawler_access: "답변용 검색 크롤러가 막히면 실패, 사용자 요청용이 막히면 경고. 학습용은 판정하지 않습니다",
+  snippet_controls: "noindex, nosnippet, max-snippet:0 이 있으면 답변에 인용될 수 없습니다",
+  server_text: "자바스크립트를 돌리지 않고 받은 HTML 의 본문 글자 수. 400자 이상 통과, 100자 미만 실패",
+  structured_data: "JSON-LD 가 없으면 경고, 깨진 블록이 있으면 실패",
+  content_dates: "발행일·수정일이 기계가 읽는 형태로 있는지",
+  heading_structure: "본문 1000자 이상인 페이지에 H2·H3 가 있는지",
+};
+
+export const RESULT_LABEL: Record<string, string> = { pass: "통과", warn: "경고", fail: "실패", info: "참고" };
+
+export const CRAWLER_ROLE_LABEL: Record<string, string> = { search: "답변용 검색", user: "사용자 요청", training: "학습" };
