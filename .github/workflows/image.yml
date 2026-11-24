@@ -36,6 +36,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # 어떤 커밋·워크플로로 빌드했는지(provenance)와 들어 있는 패키지 목록(SBOM)을 이미지에 붙인다.
+          provenance: mode=max
+          sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
