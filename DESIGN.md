@@ -55,7 +55,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - **표본**: 같은 질문도 매번 답이 다르다. 실행 한 번에 질문 x 플랫폼마다 N번(기본 3) 묻는다. 지표 옆에 표본 수를 같이 보여준다.
 - **실패는 드러나게**: 호출이 실패하면 `answers.error` 에 남기고, 그 실행을 `partial`/`failed` 로 표시한다. 빠진 값을 0으로 채우지 않는다(null + 불완전 표시).
 - **비용 미리보기**: 설정 화면에 "1회 실행 = API 호출 몇 번"(질문 수 x 플랫폼 수 x N)을 보여준다.
-- **주기**: 기본 주 1회(`SCHEDULE_INTERVAL_HOURS`, 0 이면 끔). 켜진 질문이 없으면 정기 실행을 넣지 않는다(막 설치한 상태에서 실패 기록이 쌓이지 않게). 수동 실행 버튼도 둔다.
+- **주기**: 기본 주 1회(`SCHEDULE_INTERVAL_HOURS`, 0 이면 끔). `SCHEDULE_HOUR`(0~23, `TZ` 기준)를 주면 간격을 일 단위로 올려 그날 그 시각 이후에 넣는다. 사람이 안 쓰는 새벽에 돌려 배포와 겹치지 않게 하려는 것이다. 마지막 실행과 날짜가 며칠 바뀌었는지로 세므로, 지난번이 늦게 돌았어도 다음은 다시 정한 시각으로 돌아온다. 켜진 질문이 없으면 정기 실행을 넣지 않는다(막 설치한 상태에서 실패 기록이 쌓이지 않게). 수동 실행 버튼도 둔다.
 - **실행 큐**: 실행 요청은 `runs` 에 `queued` 로 들어가고, worker 가 하나씩 가져가 처리한다. 정기 실행, 수동 버튼, 외부 cron(`POST /api/v1/runs`, 3단계) 모두 같은 길을 탄다. worker 가 죽어 `running` 으로 남은 실행은 다음 시작 때 `failed` 로 닫는다.
 - **다시 판정**: 별칭을 고친 뒤 `pnpm cli rejudge` 로 저장된 답변 전체의 언급을 다시 계산한다.
 
@@ -170,7 +170,7 @@ settings      key (pk), value, encrypted bool
 - 도메인 유형
   - `PUT /api/v1/domain-labels/:domain` `{ "type" }`, `DELETE /api/v1/domain-labels/:domain`
 - 설정
-  - `PATCH /api/v1/settings` `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "models"?: { "<플랫폼>": "모델" | null }, "suggestInstructions"?: "..." | null }`. `null` 은 기본값으로 되돌린다.
+  - `PATCH /api/v1/settings` `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "scheduleHour"?: 0~23 | null, "models"?: { "<플랫폼>": "모델" | null }, "suggestInstructions"?: "..." | null }`. `null` 은 기본값으로 되돌린다.
   - API 키는 API 로 받지 않는다. 환경 변수(운영은 K8s 시크릿)나 자체 화면에서만 넣는다. 키가 여러 시스템을 오가지 않게 하려는 것이다. 응답에는 키가 어디서 오는지만 나온다.
 - 질문 제안
   - `POST /api/v1/suggestions` `{ "companyName", "industry", "website"?, "competitors"?, "method"?: "llm" | "template" }`: 후보·근거·뺀 후보를 돌려줄 뿐 저장하지 않는다. 고른 것을 `POST /api/v1/prompts` 로 저장한다.

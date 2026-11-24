@@ -115,10 +115,13 @@ export async function deleteApiKey(form: FormData): Promise<void> {
 export async function saveRunSettings(_: ActionResult, form: FormData): Promise<ActionResult> {
   const samples = Number(form.get("samples"));
   const interval = Number(form.get("interval"));
+  const hourRaw = text(form.get("hour"));
+  const hour = hourRaw === "" ? null : Number(hourRaw);
   if (!Number.isInteger(samples) || samples < 1 || samples > 20) return fail("표본 수는 1~20 입니다.");
   if (!Number.isInteger(interval) || interval < 0) return fail("주기는 0 이상의 시간입니다(0 = 끔).");
+  if (hour !== null && (!Number.isInteger(hour) || hour < 0 || hour > 23)) return fail("실행 시각은 0~23 입니다(비우면 시각 상관없음).");
   return guard(async () => {
-    await updateSettings({ samplesPerPrompt: samples, scheduleIntervalHours: interval });
+    await updateSettings({ samplesPerPrompt: samples, scheduleIntervalHours: interval, scheduleHour: hour });
     return "저장했습니다.";
   }, "/setup");
 }

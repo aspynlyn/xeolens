@@ -90,11 +90,25 @@ export default async function SetupPage() {
             정기 실행 주기(시간, 0 = 끔)
             <input name="interval" type="number" min={0} defaultValue={view.intervalHours} disabled={view.envOverrides.interval} />
           </label>
+          <label>
+            실행 시각(0~23시, 비우면 상관없음)
+            <input
+              name="hour"
+              type="number"
+              min={0}
+              max={23}
+              defaultValue={view.scheduleHour ?? ""}
+              disabled={view.envOverrides.hour}
+            />
+          </label>
           <button type="submit">저장</button>
         </ActionForm>
         <p className="muted">
           1회 실행 = 질문 {activePrompts}개 x 키가 있는 플랫폼 {ready}곳 x 표본 {view.samples} ={" "}
           <strong>API 호출 {callsPerRun}번</strong>. 웹 검색 도구 요금이 호출마다 따로 붙습니다.
+        </p>
+        <p className="muted">
+          실행 시각을 정하면 주기를 일 단위로 올려 그날 그 시각 이후에 돕니다. 시간대는 {view.timeZone} 입니다(TZ 로 바꿈).
         </p>
       </section>
 

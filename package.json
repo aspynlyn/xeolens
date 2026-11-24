@@ -1,6 +1,6 @@
 {
   "name": "xeolens",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "AI 답변 엔진(ChatGPT·Gemini·Perplexity)의 브랜드 언급과 인용 출처를 정기적으로 재는 셀프호스팅 도구",
   "license": "MIT",

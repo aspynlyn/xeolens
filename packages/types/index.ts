@@ -133,8 +133,12 @@ export type SettingsOut = {
   }[];
   samplesPerPrompt: number;
   scheduleIntervalHours: number;
+  /** 정기 실행 시각(0~23). null 이면 간격만 본다 */
+  scheduleHour: number | null;
+  /** 시각을 셀 때 쓰는 시간대(worker 의 TZ 와 같게 둔다) */
+  scheduleTimeZone: string;
   /** 환경 변수가 정해서 API 로 바꿔도 적용되지 않는 값 */
-  envOverrides: { samplesPerPrompt: boolean; scheduleIntervalHours: boolean };
+  envOverrides: { samplesPerPrompt: boolean; scheduleIntervalHours: boolean; scheduleHour: boolean };
   /** 질문 제안 지시문. null 이면 기본값을 쓴다 */
   suggestInstructions: string | null;
   defaultSuggestInstructions: string;

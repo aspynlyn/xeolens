@@ -87,7 +87,7 @@ curl -s http://localhost:3000/api/health
 | 인용 | 유형별 비중, 경쟁사만 인용된 질문, 도메인 순위 |
 | 태그 사분면 | 태그별 노출률과 자사 인용 비중 |
 | 실행 이력 | 상태, 실패 이유, 지금 실행 |
-| 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기, 브랜드, 도메인 유형 |
+| 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기와 시각, 브랜드, 도메인 유형 |
 
 ## 지표
 
@@ -133,6 +133,8 @@ curl -s http://localhost:3000/api/health
 | `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
 | `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
 | `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |
+| `SCHEDULE_HOUR` | 정기 실행 시각(0~23). 주면 간격을 일 단위로 올려 그날 그 시각 이후에 돈다. 그 시각에 꺼져 있었으면 켜진 뒤 바로 돈다. 비우면 시각 상관없음 |
+| `TZ` | `SCHEDULE_HOUR` 를 셀 시간대. 기본 UTC. 예: `Asia/Seoul` |
 | `DB_POOL_MAX` | 프로세스 하나(web, worker 각각)가 여는 최대 DB 연결 수. 기본 10 |
 | `DB_PGBOUNCER` | `true` 면 pgbouncer transaction 모드에 맞춘다(prepared statement·세션 잠금 안 씀) |
 | `MIGRATE_ON_START` | `false` 면 web·worker 가 뜰 때 마이그레이션을 건너뛴다. 기본 켬 |
@@ -196,7 +198,7 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `POST /api/v1/brands` | `{ "name", "isOwn"?, "aliases"?, "domains"? }` |
 | `PATCH /api/v1/brands/:id` | `{ "name"?, "isOwn"?, "aliases"?, "domains"?, "active"? }` |
 | `PUT`·`DELETE /api/v1/domain-labels/:domain` | `{ "type": "media" \| "social" \| "commerce" \| "other" }` |
-| `PATCH /api/v1/settings` | `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "models"?, "suggestInstructions"? }` null 은 기본값 |
+| `PATCH /api/v1/settings` | `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "scheduleHour"?, "models"?, "suggestInstructions"? }` null 은 기본값 |
 | `POST /api/v1/suggestions` | `{ "companyName", "industry", "website"?, "competitors"?, "method"? }` 후보만 돌려준다 |
 | `POST /api/v1/runs` | 실행 요청. 외부 cron 은 `?trigger=schedule` |
 | `POST /api/v1/rejudge` | 저장된 답변 전체 다시 판정 |

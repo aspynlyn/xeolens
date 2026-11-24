@@ -1,18 +1,18 @@
 // 스케줄 수집 worker.
 // - 주기마다 정기 실행이 밀렸는지 보고 queued 로 넣는다(SCHEDULE_INTERVAL_HOURS=0 이면 끈다).
+//   SCHEDULE_HOUR 를 주면 그 시각(TZ 기준) 이후에만 넣는다.
 // - queued 실행을 하나씩 가져가 처리한다.
 import { getDb } from "../db/client";
 import { claimNextRun, enqueueScheduledIfDue, failStaleRuns } from "../runner/queue";
 import { executeRun } from "../runner/run";
-import { loadIntervalHours } from "../settings";
+import { loadSchedule } from "../settings";
 
 const POLL_MS = Math.max(1, Number(process.env.WORKER_POLL_SECONDS) || 30) * 1000;
 
 let stopping = false;
 
 async function tick() {
-  const interval = await loadIntervalHours();
-  const scheduled = await enqueueScheduledIfDue(interval);
+  const scheduled = await enqueueScheduledIfDue(await loadSchedule());
   if (scheduled) console.log(`[worker] 정기 실행 ${scheduled} 예약`);
 
   for (let id = await claimNextRun(); id !== null && !stopping; id = await claimNextRun()) {

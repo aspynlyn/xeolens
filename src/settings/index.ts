@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { settings } from "../db/schema";
 import type { Platform } from "../db/schema";
+import type { Schedule } from "../runner/schedule";
 import { decrypt, encrypt } from "./crypto";
 
 export const API_KEY_ENV: Record<Platform, string> = {
@@ -86,15 +87,33 @@ export async function loadRunConfig(env = process.env): Promise<RunConfig> {
   return { platforms, skipped, samples };
 }
 
-/** 정기 실행 간격(시간). 0 이면 끈다(외부 cron 이 실행을 넣는 경우). */
-export async function loadIntervalHours(env = process.env): Promise<number> {
-  const rows = await loadSettingRows();
+function intervalHours(rows: Map<string, Row>, env: NodeJS.ProcessEnv): number {
   return positiveInt(
     env.SCHEDULE_INTERVAL_HOURS ?? rowValue(rows, "schedule_interval_hours"),
     DEFAULT_INTERVAL_HOURS,
     "schedule_interval_hours",
     true,
   );
+}
+
+/** 정기 실행 시각(0~23). 비어 있으면 null(시각을 따지지 않음) */
+function scheduleHour(rows: Map<string, Row>, env: NodeJS.ProcessEnv): number | null {
+  const raw = env.SCHEDULE_HOUR ?? rowValue(rows, "schedule_hour");
+  if (raw === undefined || raw === "") return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 23) throw new Error(`설정 schedule_hour 는 0~23 정수여야 합니다: ${raw}`);
+  return n;
+}
+
+/** 시각을 셀 때 쓰는 시간대. TZ 환경 변수를 따른다 */
+export function scheduleTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** 정기 실행 간격(0 이면 끈다. 외부 cron 이 실행을 넣는 경우)과 시각 */
+export async function loadSchedule(env = process.env): Promise<Schedule> {
+  const rows = await loadSettingRows();
+  return { intervalHours: intervalHours(rows, env), hour: scheduleHour(rows, env) };
 }
 
 export async function saveSetting(key: string, value: string, secret: boolean): Promise<void> {
@@ -117,7 +136,10 @@ export type SettingsView = {
   }[];
   samples: number;
   intervalHours: number;
-  envOverrides: { samples: boolean; interval: boolean };
+  /** 0~23. null 이면 시각을 따지지 않는다 */
+  scheduleHour: number | null;
+  timeZone: string;
+  envOverrides: { samples: boolean; interval: boolean; hour: boolean };
   /** 질문 제안 지시문. 저장값이 없으면 null(기본값 사용) */
   instructions: string | null;
 };
@@ -138,13 +160,10 @@ export async function loadSettingsView(env = process.env): Promise<SettingsView>
     appSecretOk: (env.APP_SECRET?.length ?? 0) >= 32,
     platforms,
     samples: positiveInt(env.SAMPLES_PER_PROMPT ?? rowValue(rows, "samples_per_prompt"), DEFAULT_SAMPLES, "samples_per_prompt"),
-    intervalHours: positiveInt(
-      env.SCHEDULE_INTERVAL_HOURS ?? rowValue(rows, "schedule_interval_hours"),
-      DEFAULT_INTERVAL_HOURS,
-      "schedule_interval_hours",
-      true,
-    ),
-    envOverrides: { samples: !!env.SAMPLES_PER_PROMPT, interval: !!env.SCHEDULE_INTERVAL_HOURS },
+    intervalHours: intervalHours(rows, env),
+    scheduleHour: scheduleHour(rows, env),
+    timeZone: scheduleTimeZone(),
+    envOverrides: { samples: !!env.SAMPLES_PER_PROMPT, interval: !!env.SCHEDULE_INTERVAL_HOURS, hour: !!env.SCHEDULE_HOUR },
     instructions: rows.get("suggest.instructions")?.value ?? null,
   };
 }
@@ -153,6 +172,8 @@ export type SettingsPatch = {
   /** null 이면 저장값을 지워 기본값으로 */
   samplesPerPrompt?: number | null;
   scheduleIntervalHours?: number | null;
+  /** null 이면 저장값을 지워 시각을 따지지 않게 */
+  scheduleHour?: number | null;
   /** null 이면 저장값을 지워 기본값으로 */
   models?: Partial<Record<Platform, string | null>>;
   suggestInstructions?: string | null;
@@ -170,6 +191,8 @@ export async function updateSettings(patch: SettingsPatch): Promise<void> {
   else if (patch.scheduleIntervalHours !== undefined) {
     await saveSetting("schedule_interval_hours", String(patch.scheduleIntervalHours), false);
   }
+  if (patch.scheduleHour === null) await deleteSetting("schedule_hour");
+  else if (patch.scheduleHour !== undefined) await saveSetting("schedule_hour", String(patch.scheduleHour), false);
   for (const [platform, model] of Object.entries(patch.models ?? {})) {
     if (model === null || model === "") await deleteSetting(`model.${platform}`);
     else if (model !== undefined) await saveSetting(`model.${platform}`, model, false);

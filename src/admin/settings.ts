@@ -9,7 +9,13 @@ export async function getSettingsOut(): Promise<SettingsOut> {
     platforms: v.platforms,
     samplesPerPrompt: v.samples,
     scheduleIntervalHours: v.intervalHours,
-    envOverrides: { samplesPerPrompt: v.envOverrides.samples, scheduleIntervalHours: v.envOverrides.interval },
+    scheduleHour: v.scheduleHour,
+    scheduleTimeZone: v.timeZone,
+    envOverrides: {
+      samplesPerPrompt: v.envOverrides.samples,
+      scheduleIntervalHours: v.envOverrides.interval,
+      scheduleHour: v.envOverrides.hour,
+    },
     suggestInstructions: v.instructions,
     defaultSuggestInstructions: DEFAULT_INSTRUCTIONS,
   };

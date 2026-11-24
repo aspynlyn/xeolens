@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = api(async () => getSettingsOut());
 
-// { samplesPerPrompt?, scheduleIntervalHours?, models?: { 플랫폼: 모델 | null }, suggestInstructions?: 문자열 | null }
+// { samplesPerPrompt?, scheduleIntervalHours?, scheduleHour?: 0~23 | null, models?: { 플랫폼: 모델 | null }, suggestInstructions?: 문자열 | null }
 // API 키는 받지 않는다(DESIGN.md 7절).
 export const PATCH = api(
   async (req) => {
@@ -21,6 +21,7 @@ export const PATCH = api(
     const patch: SettingsPatch = {
       samplesPerPrompt: o.samplesPerPrompt === null ? null : optInt(o, "samplesPerPrompt", 1, 20),
       scheduleIntervalHours: o.scheduleIntervalHours === null ? null : optInt(o, "scheduleIntervalHours", 0, 24 * 365),
+      scheduleHour: o.scheduleHour === null ? null : optInt(o, "scheduleHour", 0, 23),
     };
     if (o.models !== undefined) {
       const m = asObject(o.models, "models");

@@ -2,6 +2,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { prompts, runs } from "../db/schema";
+import { isScheduleDue, type Schedule } from "./schedule";
 
 export async function enqueueRun(trigger: "schedule" | "manual"): Promise<number> {
   const { db } = getDb();
@@ -41,8 +42,8 @@ export async function failStaleRuns(): Promise<number> {
  * 정기 실행이 밀렸으면 하나 넣는다. 이미 대기·진행 중인 실행이 있으면 넣지 않는다.
  * 켜진 질문이 하나도 없으면(막 설치한 상태) 물을 것이 없으니 넣지 않는다.
  */
-export async function enqueueScheduledIfDue(intervalHours: number, now = new Date()): Promise<number | null> {
-  if (intervalHours <= 0) return null;
+export async function enqueueScheduledIfDue(schedule: Schedule, now = new Date()): Promise<number | null> {
+  if (schedule.intervalHours <= 0) return null;
   const { db } = getDb();
   if ((await db.$count(prompts, eq(prompts.active, true))) === 0) return null;
 
@@ -59,6 +60,6 @@ export async function enqueueScheduledIfDue(intervalHours: number, now = new Dat
     .where(and(eq(runs.trigger, "schedule")))
     .orderBy(desc(runs.startedAt))
     .limit(1);
-  if (last && now.getTime() - last.startedAt.getTime() < intervalHours * 3600_000) return null;
+  if (!isScheduleDue(schedule, last?.startedAt ?? null, now)) return null;
   return enqueueRun("schedule");
 }
