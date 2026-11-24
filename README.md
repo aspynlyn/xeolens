@@ -133,6 +133,9 @@ curl -s http://localhost:3000/api/health
 | `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
 | `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
 | `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |
+| `DB_POOL_MAX` | 프로세스 하나(web, worker 각각)가 여는 최대 DB 연결 수. 기본 10 |
+| `DB_PGBOUNCER` | `true` 면 pgbouncer transaction 모드에 맞춘다(prepared statement·세션 잠금 안 씀) |
+| `MIGRATE_ON_START` | `false` 면 web·worker 가 뜰 때 마이그레이션을 건너뛴다. 기본 켬 |
 | `PORT` | 호스트 쪽 포트. 기본 3000 |
 | `TZ` | 날짜 필터의 기준 시간대 |
 
@@ -140,6 +143,27 @@ curl -s http://localhost:3000/api/health
 
 ```bash
 docker compose up -d --no-deps web worker
+```
+
+### 운영 DB 에 붙일 때
+
+이미 운영 중인 Postgres 에 데이터베이스 하나를 더 만들어 붙이는 경우.
+
+- 전용 데이터베이스와 전용 계정을 만들고, 계정에 연결 상한을 건다. xeolens 는 연결이 많이 필요 없다. `DB_POOL_MAX=2` 정도면 web·worker 합쳐 4개로 충분하다.
+- pgbouncer 를 거친다면 `DB_PGBOUNCER=true`. transaction 모드에서도 돈다.
+- 유닉스 소켓으로 붙을 때 주소는 `postgresql://<계정>@/<DB>?host=<소켓 폴더>&port=<포트>` 형식.
+- 마이그레이션을 배포 때 한 번만 돌리려면 web·worker 에 `MIGRATE_ON_START=false` 를 주고, 같은 이미지를 `migrate` 역할로 먼저 실행한다(Kubernetes 라면 Job).
+
+이미지의 역할은 첫 인자로 고른다.
+
+| 역할 | 하는 일 |
+|---|---|
+| `web` (기본) | 화면 + API |
+| `worker` | 정기 수집. 하나만 띄운다 |
+| `migrate` | 마이그레이션만 적용하고 끝 |
+
+```bash
+docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 ```
 
 ## API

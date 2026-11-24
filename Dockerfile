@@ -22,8 +22,10 @@ COPY --from=build /app/.next ./.next
 COPY package.json next.config.ts tsconfig.json ./
 COPY drizzle ./drizzle
 COPY src ./src
+COPY --chmod=755 scripts/entrypoint.sh ./scripts/entrypoint.sh
 COPY packages/types/index.ts ./packages/types/index.ts
 USER node
 EXPOSE 3000
-# 시작할 때마다 마이그레이션을 먼저 적용한다(advisory lock 으로 web·worker 동시 실행 안전).
-CMD ["sh", "-c", "node_modules/.bin/tsx src/db/migrate.ts && exec node_modules/.bin/next start -p ${PORT:-3000}"]
+# 역할: web(기본), worker, migrate. 자세한 건 scripts/entrypoint.sh
+ENTRYPOINT ["/app/scripts/entrypoint.sh"]
+CMD ["web"]

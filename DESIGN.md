@@ -184,7 +184,9 @@ settings      key (pk), value, encrypted bool
 - 이미지 하나, 역할 둘: `web`(화면 + API), `worker`(스케줄 수집)
 - `docker compose up` 하면 `db`, `web`, `worker` 가 뜬다.
 - `DATABASE_URL` 을 주면 내장 `db` 없이 외부 Postgres 에 붙는다. `docker compose up --no-deps web worker` 로 띄운다. (profile 로 `db` 를 끄면 `.env` 없이 `docker compose up` 했을 때 db 가 안 떠서 이 방식으로 바꿨다.)
-- 마이그레이션은 web·worker 가 시작할 때마다 돌린다. advisory lock 으로 동시에 돌아도 한쪽만 적용한다.
+- 마이그레이션은 web·worker 가 시작할 때마다 돌린다. advisory lock 으로 동시에 돌아도 한쪽만 적용한다. `MIGRATE_ON_START=false` 면 건너뛰고, 대신 `migrate` 역할로 한 번 돌린다(배포 전 Job).
+- 이미지 하나에 역할 셋: `web`(기본), `worker`, `migrate`. 진입점 `scripts/entrypoint.sh` 가 첫 인자로 고른다.
+- 운영 DB 에 붙일 때: `DB_POOL_MAX` 로 연결 수를 줄이고, pgbouncer transaction 모드면 `DB_PGBOUNCER=true`(prepared statement 끔, 세션 잠금 대신 한 곳에서만 마이그레이션).
 - 포트는 `PORT`(호스트 쪽), 기본 3000. 컨테이너 안은 항상 3000.
 
 환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능)

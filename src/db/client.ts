@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { dbOptions } from "./options";
 import * as schema from "./schema";
 
 export function databaseUrl(): string {
@@ -11,7 +12,8 @@ export function databaseUrl(): string {
 let cached: ReturnType<typeof create> | undefined;
 
 function create() {
-  const sql = postgres(databaseUrl(), { max: 10 });
+  const { max, prepare } = dbOptions();
+  const sql = postgres(databaseUrl(), { max, prepare });
   return { sql, db: drizzle(sql, { schema }) };
 }
 

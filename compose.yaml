@@ -44,7 +44,7 @@ services:
 
   worker:
     <<: *app
-    command: ["sh", "-c", "node_modules/.bin/tsx src/db/migrate.ts && exec node_modules/.bin/tsx src/worker/index.ts"]
+    command: ["worker"]
 
 volumes:
   db-data:
