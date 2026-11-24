@@ -87,7 +87,7 @@ describe("LLM 요청·응답", () => {
     ]);
   });
 
-  it("JSON 이 없으면 크게 실패", () => {
+  it("JSON 이 없으면 오류", () => {
     assert.throws(() => parseCandidates("죄송합니다"), /JSON/);
   });
 });

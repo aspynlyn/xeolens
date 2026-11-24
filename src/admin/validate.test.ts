@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { BadRequest } from "../metrics/filter";
 import { asObject, idParam, optBool, optInt, optOneOf, optStringArray, reqString } from "./validate";
 
-it("필드별로 크게 실패한다", () => {
+it("틀린 필드를 짚어 400 을 낸다", () => {
   assert.throws(() => asObject([]), BadRequest);
   assert.throws(() => reqString({ name: "  " }, "name"), /name 가 필요/);
   assert.throws(() => optStringArray({ tags: ["a", 1] }, "tags"), /문자열 배열/);

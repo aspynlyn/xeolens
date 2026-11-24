@@ -22,6 +22,7 @@ COPY --from=build /app/.next ./.next
 COPY package.json next.config.ts tsconfig.json ./
 COPY drizzle ./drizzle
 COPY src ./src
+COPY packages/types/index.ts ./packages/types/index.ts
 USER node
 EXPOSE 3000
 # 시작할 때마다 마이그레이션을 먼저 적용한다(advisory lock 으로 web·worker 동시 실행 안전).

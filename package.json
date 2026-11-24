@@ -14,7 +14,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test \"src/**/*.test.ts\"",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "types:build": "tsc -p packages/types"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

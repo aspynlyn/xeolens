@@ -99,7 +99,7 @@ export async function saveApiKey(_: ActionResult, form: FormData): Promise<Actio
   const key = text(form.get("apiKey"));
   const model = text(form.get("model"));
   return guard(async () => {
-    // 키는 APP_SECRET 으로 암호화한다. APP_SECRET 이 없으면 여기서 크게 실패한다.
+    // 키는 APP_SECRET 으로 암호화한다. APP_SECRET 이 없으면 여기서 오류가 난다.
     if (key) await saveSetting(`api_key.${platform}`, key, true);
     await updateSettings({ models: { [platform]: model || null } });
     return key ? "키를 암호화해 저장했습니다." : "저장했습니다.";

@@ -1,0 +1,204 @@
+# xeolens
+
+AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 출처로 인용하는지 정기적으로 재는 셀프호스팅 도구.
+
+Self-hosted tracker for how often AI answer engines mention your brand and which sites they cite.
+
+- 등록한 질문을 각 플랫폼 공식 API 에 웹 검색을 켠 채로 묻고, 답변 원문과 인용 출처를 쌓는다.
+- 브랜드 언급·순위·인용 도메인을 규칙으로 판정한다. 같은 답변이면 언제 다시 계산해도 같은 숫자가 나온다.
+- 노출률, 언급 점유율, 평균 언급 순위, 자사 인용 비중을 기간·플랫폼별로 보여 준다.
+- 데이터는 내 Postgres 에 남고, API 로 다른 시스템에 붙일 수 있다.
+
+> 같은 질문을 API 로 물었을 때의 노출을 잰다. 사람이 앱에서 받는 답과는 다를 수 있으니 숫자는 근사치로 본다.
+
+## 빠른 시작
+
+필요한 것: Docker, 플랫폼 API 키 하나 이상(OpenAI, Gemini, Perplexity 중).
+
+```bash
+git clone https://github.com/<owner>/xeolens.git
+cd xeolens
+cp .env.example .env
+```
+
+`.env` 에서 최소한 이것만 채운다.
+
+```bash
+APP_SECRET=     # openssl rand -base64 32 (32자 이상)
+API_TOKEN=      # openssl rand -hex 24  (API 를 쓰지 않으면 비워도 된다)
+GEMINI_API_KEY= # 가진 키만. 화면에서 넣어도 된다
+```
+
+```bash
+docker compose up -d
+```
+
+http://localhost:3000 을 열고 **처음 설정**에서 회사 이름·웹사이트·업종·경쟁사를 넣는다. 질문 후보가 나오면 골라 저장하고, **실행 이력**에서 지금 실행을 누른다. 그다음부터는 worker 가 주 1회 알아서 수집한다.
+
+설치 확인. `{"ok":true,"db":"ok"}` 가 나오면 된다.
+
+```bash
+curl -s http://localhost:3000/api/health
+```
+
+## AI 에이전트에게 맡길 때
+
+코딩 에이전트에게 이 레포 링크를 주고 설치를 맡겨도 된다. 에이전트는 아래 순서대로 하면 된다.
+
+1. 사람에게 물어서 받는 것
+   - 플랫폼 API 키: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` 중 가진 것. 키는 채팅에 붙이지 말고 사람이 `.env` 에 직접 넣게 한다.
+   - 포트: 3000 이 이미 쓰이고 있으면 다른 포트
+   - 외부 Postgres 를 쓸지(쓰면 `DATABASE_URL`)
+2. 에이전트가 만드는 것(macOS·Linux 공통)
+
+   ```bash
+   git clone https://github.com/<owner>/xeolens.git && cd xeolens
+   cp .env.example .env
+   sed -i.bak \
+     -e "s|^APP_SECRET=.*|APP_SECRET=$(openssl rand -hex 32)|" \
+     -e "s|^API_TOKEN=.*|API_TOKEN=$(openssl rand -hex 24)|" \
+     -e "s|^API_WRITE_TOKEN=.*|API_WRITE_TOKEN=$(openssl rand -hex 24)|" \
+     .env && rm .env.bak
+   ```
+
+3. 띄우기: `docker compose up -d` (외부 Postgres 면 `docker compose up -d --no-deps web worker`). 포트를 바꿨으면 `PORT=<포트> docker compose up -d`.
+4. 확인: `curl -s http://localhost:<포트>/api/health` 가 `{"ok":true,"db":"ok"}` 인지 본다. 아니면 `docker compose logs web worker` 로 원인을 확인한다. 흔한 원인은 포트 충돌과 `APP_SECRET` 누락이다.
+5. 사람에게 넘길 것: 브라우저 주소(`http://localhost:<포트>/start`)와 다음 할 일(처음 설정에서 회사 정보 입력 → 질문 고르기 → 실행 이력에서 지금 실행).
+
+주의
+
+- `.env` 는 커밋하지 않는다(이미 `.gitignore` 에 있다). 키·토큰 값을 로그나 채팅에 찍지 않는다.
+- 화면에는 로그인이 없다. 공개 서버에 띄울 때는 앞단 인증이나 사내망 뒤에 둔다.
+- 쓰기만 할 거면 fork 하지 말고 clone 하면 된다.
+
+## 화면
+
+| 화면 | 내용 |
+|---|---|
+| 처음 설정 | 회사 정보로 추적할 질문 후보를 만들고 골라 저장 |
+| 개요 | 지표 카드(직전 같은 기간과 비교), 플랫폼별 표, 주간 노출률 |
+| 질문별 | 질문 x 플랫폼 노출률, 1위 브랜드. 누르면 답변 원문·언급 순위·인용 목록 |
+| 인용 | 유형별 비중, 경쟁사만 인용된 질문, 도메인 순위 |
+| 태그 사분면 | 태그별 노출률과 자사 인용 비중 |
+| 실행 이력 | 상태, 실패 이유, 지금 실행 |
+| 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기, 브랜드, 도메인 유형 |
+
+## 지표
+
+모두 기간과 플랫폼으로 거를 수 있다. 통합 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐 계산한다. 분모가 0 이면 값은 없음(–)이고 0 과 구분한다.
+
+| 지표 | 정의 |
+|---|---|
+| 노출률 | 우리 브랜드가 언급된 답변 수 / 성공한 답변 수 |
+| 언급 점유율 | 우리 브랜드 언급 수 / 추적 중인 모든 브랜드 언급 수 |
+| 평균 언급 순위 | 우리 브랜드가 언급된 답변에서 몇 번째로 나왔는지의 평균 |
+| 자사 인용 비중 | 자사 도메인 인용 수 / 전체 인용 수 |
+| 경쟁사만 인용된 질문 | 경쟁사 도메인은 인용됐는데 자사 도메인은 한 번도 없는 질문 |
+| 태그 사분면 | 태그별 (노출률, 자사 인용 비중)을 전체 값 기준으로 네 칸에 나눔 |
+
+판정 규칙
+
+- 언급: 브랜드마다 등록한 별칭을 문자열로 찾는다. 전각·대소문자·공백은 맞춘 뒤 비교한다. 영문 별칭은 단어 경계를 보고, 한글 별칭은 조사가 붙어도 잡는다. 별칭이 겹치면 긴 쪽이 이긴다.
+- 순위: 한 답변 안에서 처음 나온 위치 순서.
+- 인용: URL 에서 도메인을 뽑아 `www.` 를 뗀다. 하위 도메인은 상위 도메인 브랜드로 묶는다. 한 답변 안에서 같은 URL 은 한 번만 센다.
+- 도메인 유형: 브랜드 도메인이면 자사·경쟁사, 아니면 도메인 유형 목록(매체·소셜·커머스, 기본 목록 포함)으로, 없으면 기타.
+- 별칭을 바꾼 뒤 지난 답변에도 반영하려면 다시 판정을 돌린다(`pnpm cli rejudge` 또는 `POST /api/v1/rejudge`).
+
+## 비용
+
+1회 실행 API 호출 수 = 켜진 질문 수 x 키가 있는 플랫폼 수 x 표본 수(기본 3)
+
+예: 질문 30개 x 플랫폼 3곳 x 표본 3 = 실행 1번에 270회, 주 1회면 한 달에 약 1,170회.
+
+- 같은 질문도 매번 답이 달라서 표본을 여러 번 뜬다. 비용을 줄이려면 표본 수를 줄인다(설정 화면, `SAMPLES_PER_PROMPT`).
+- 호출마다 모델 토큰 요금과 웹 검색(그라운딩) 도구 요금이 따로 붙는다. 요금은 바뀌므로 각 공식 요금 페이지를 확인한다.
+- 설정 화면에 1회 실행 호출 수가 미리 나온다.
+- 질문 제안(처음 설정)은 설정할 때 LLM 을 한 번 부른다. 웹 검색은 쓰지 않는다.
+
+## 설정
+
+| 환경 변수 | 설명 |
+|---|---|
+| `DATABASE_URL` | 외부 Postgres 주소. 비우면 compose 내장 db 를 쓴다 |
+| `APP_SECRET` | 화면에서 저장하는 API 키를 암호화하는 키(AES-256-GCM). 32자 이상 |
+| `API_TOKEN` | API 읽기 토큰 |
+| `API_WRITE_TOKEN` | API 읽기·쓰기 토큰 |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` | 플랫폼 키. 화면에서 넣어도 된다. 환경 변수가 우선 |
+| `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
+| `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
+| `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |
+| `PORT` | 호스트 쪽 포트. 기본 3000 |
+| `TZ` | 날짜 필터의 기준 시간대 |
+
+외부 Postgres 를 쓸 때는 `.env` 에 `DATABASE_URL` 을 넣고 내장 db 없이 띄운다. 확장 없이 기본 Postgres 로 돈다. 마이그레이션은 컨테이너가 시작할 때 적용된다.
+
+```bash
+docker compose up -d --no-deps web worker
+```
+
+## API
+
+다른 시스템은 DB 를 직접 읽지 말고 이 API 로 숫자를 가져가고 설정을 바꾼다. 자체 화면 없이 API 만으로 보기와 설정을 다 할 수 있다.
+
+- 인증: `Authorization: Bearer <토큰>`. 읽기 토큰은 GET 만, 쓰기 토큰은 전부.
+- 응답 타입: [`@xeolens/types`](packages/types)
+- `/api/v1` 안에서는 필드 추가만 한다. 빼거나 뜻을 바꿀 때는 v2 를 연다.
+
+읽기
+
+| 요청 | 내용 |
+|---|---|
+| `GET /api/v1/overview` | 지표, 직전 기간, 플랫폼별, 주간 추이 |
+| `GET /api/v1/prompts`, `/prompts/:id` | 질문별 지표, 질문 상세(답변·언급·인용) |
+| `GET /api/v1/citations` | 도메인 순위, 유형별 비중, 경쟁사만 인용된 질문 |
+| `GET /api/v1/tags` | 태그 사분면 |
+| `GET /api/v1/runs?limit=` | 실행 이력 |
+| `GET /api/v1/brands`, `/domain-labels`, `/settings` | 설정 상태(API 키 값은 내보내지 않음) |
+
+지표 요청 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함), `platform`. 기본은 최근 7일.
+
+쓰기
+
+| 요청 | 본문 |
+|---|---|
+| `POST /api/v1/prompts` | `{ "prompts": [{ "text", "tags"?, "source"? }] }` 이미 있는 질문은 건너뛴다 |
+| `PATCH /api/v1/prompts/:id` | `{ "tags"?, "active"? }` 문구는 바꾸지 않는다(끄고 새로 만든다) |
+| `POST /api/v1/brands` | `{ "name", "isOwn"?, "aliases"?, "domains"? }` |
+| `PATCH /api/v1/brands/:id` | `{ "name"?, "isOwn"?, "aliases"?, "domains"?, "active"? }` |
+| `PUT`·`DELETE /api/v1/domain-labels/:domain` | `{ "type": "media" \| "social" \| "commerce" \| "other" }` |
+| `PATCH /api/v1/settings` | `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "models"?, "suggestInstructions"? }` null 은 기본값 |
+| `POST /api/v1/suggestions` | `{ "companyName", "industry", "website"?, "competitors"?, "method"? }` 후보만 돌려준다 |
+| `POST /api/v1/runs` | 실행 요청. 외부 cron 은 `?trigger=schedule` |
+| `POST /api/v1/rejudge` | 저장된 답변 전체 다시 판정 |
+
+API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 도구)나 자체 화면에서만 넣는다.
+
+외부 cron(예: Kubernetes CronJob)으로 돌리려면 `SCHEDULE_INTERVAL_HOURS=0` 으로 내부 예약을 끄고 `POST /api/v1/runs?trigger=schedule` 을 부른다.
+
+## 한계
+
+- API 답변은 사람이 앱에서 받는 답변과 같지 않다. 앱의 개인화, 로그인 상태, 지역에 따라 달라질 수 있다.
+- 같은 질문도 매번 답이 다르다. 표본 수가 적으면 숫자가 많이 흔들린다. 화면과 API 는 표본 수와 실패 수를 같이 보여 준다.
+- 언급 판정은 별칭 문자열 매칭이라 등록하지 않은 표기(띄어쓰기 변형, 오타)는 놓친다. 별칭을 보태고 다시 판정한다.
+- Gemini 출처 주소는 구글 리다이렉트 주소라 실제 주소로 풀어서 저장한다. 풀지 못하면 리다이렉트 주소가 그대로 남는다.
+- 구글 AI 개요, 네이버 AI 브리핑 등 공식 API 가 없는 곳은 수집하지 않는다.
+- ChatGPT·Perplexity 수집기는 공식 문서(2026-11)를 따라 만들었고 Gemini 수집기만 실제 키로 확인했다. 문제를 찾으면 이슈로 알려 주면 좋겠다.
+- 화면에는 로그인이 없다. 키·브랜드·질문을 바꿀 수 있으므로 공개망에 그대로 열지 말고 사내망, VPN, 앞단 인증 뒤에 둔다.
+
+## 개발
+
+```bash
+pnpm install
+pnpm test          # 단위 테스트
+pnpm typecheck
+pnpm dev           # DATABASE_URL 필요
+pnpm worker
+```
+
+- 키 없이 수집 흐름을 돌려 보려면 가짜 API 서버를 띄우고 `OPENAI_BASE_URL` 등을 그 주소로 준다: `pnpm tsx scripts/fake-ai-server.ts`
+- 테이블은 Drizzle 스키마에서 `pnpm db:generate` 로, 지표 뷰는 `drizzle-kit generate --custom` 으로 만든 SQL 마이그레이션에 직접 쓴다.
+- 스택: Next.js, TypeScript, Drizzle, Postgres. 이미지 하나에 역할 둘(web, worker).
+
+## 라이선스
+
+[MIT](LICENSE)

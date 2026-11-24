@@ -35,7 +35,7 @@ export default async function CitationsPage({ searchParams }: { searchParams: Se
 
       <section className="block">
         <h2>경쟁사만 인용된 질문</h2>
-        <p className="muted">경쟁사 도메인은 인용됐는데 우리 도메인은 한 번도 인용되지 않은 질문입니다.</p>
+        <p className="muted">경쟁사 도메인은 인용됐는데 우리 도메인은 한 번도 인용되지 않은 질문</p>
         {r.competitorOnlyPrompts.length ? (
           <ul>
             {r.competitorOnlyPrompts.map((p) => (
@@ -45,7 +45,7 @@ export default async function CitationsPage({ searchParams }: { searchParams: Se
             ))}
           </ul>
         ) : (
-          <p className="muted">없습니다.</p>
+          <p className="muted">없음</p>
         )}
       </section>
 

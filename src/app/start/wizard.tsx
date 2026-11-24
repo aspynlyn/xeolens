@@ -50,7 +50,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
               <input type="radio" name="method" value="template" defaultChecked={!defaults.hasKey} /> 틀만 (API 호출 없음)
             </label>
           </div>
-          <button type="submit">{suggesting ? "만드는 중..." : "질문 후보 만들기"}</button>
+          <button type="submit">{suggesting ? "생성 중" : "질문 생성"}</button>
         </fieldset>
         <p className="muted small">
           회사·경쟁사는 브랜드로 저장됩니다. 질문 후보는 아래에서 고르기 전에는 저장되지 않습니다.
@@ -75,7 +75,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
               <li>대제목: {state.site.headings.join(" / ") || "–"}</li>
             </ul>
           ) : (
-            <p className="muted small">웹사이트 정보 없이 만들었습니다.</p>
+            <p className="muted small">웹사이트 정보 없이 만듦</p>
           )}
           <p className="muted small">LLM: {state.usedPlatform ?? "쓰지 않음"}</p>
 
@@ -112,7 +112,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
                 </tbody>
               </table>
               <p>
-                <button type="submit">{saving ? "저장 중..." : "고른 질문 저장"}</button>
+                <button type="submit">{saving ? "저장 중" : "고른 질문 저장"}</button>
               </p>
             </fieldset>
             {saved && <p className={saved.ok ? "note ok" : "note err"}>{saved.message}</p>}

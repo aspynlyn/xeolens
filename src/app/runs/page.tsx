@@ -14,7 +14,7 @@ export default async function RunsPage() {
       <form action={requestRun} className="inline">
         <button type="submit">지금 실행</button>
         <span className="muted">
-          {busy ? "대기·진행 중인 실행이 있습니다. 새로고침으로 진행 상황을 봅니다." : "worker 가 몇십 초 안에 가져갑니다."}
+          {busy ? "대기 중이거나 도는 실행이 있습니다. 새로고침하면 진행 상황이 보입니다" : "worker 가 30초 안에 가져갑니다"}
         </span>
       </form>
       <table>

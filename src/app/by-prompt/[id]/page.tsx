@@ -70,7 +70,7 @@ export default async function PromptDetailPage({
           )}
         </article>
       ))}
-      {d.answers.length === 0 && <p className="muted">이 기간에 이 질문의 답변이 없습니다.</p>}
+      {d.answers.length === 0 && <p className="muted">이 기간에 이 질문의 답변 없음</p>}
     </>
   );
 }

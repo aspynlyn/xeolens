@@ -1,4 +1,4 @@
-// 쓰기 API 입력 검사. 틀리면 어느 필드가 왜 틀렸는지 400 으로 돌려준다.
+// 쓰기 API 입력 검사. 틀리면 어느 필드가 왜 틀렸는지 400 으로 알려 준다.
 import { BadRequest } from "../metrics/filter";
 
 export type Obj = Record<string, unknown>;

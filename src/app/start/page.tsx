@@ -15,8 +15,8 @@ export default async function StartPage() {
     <>
       <h1>처음 설정</h1>
       <p className="muted">
-        회사 정보를 넣으면 추적할 질문 후보를 만들어 드립니다. 질문에는 우리 회사 이름을 넣지 않습니다. 이름을 넣고 물으면
-        당연히 나오니까요.
+        회사 정보를 넣으면 추적할 질문 후보를 만듭니다. 이름을 넣고 물으면 답에 나오는 게 당연하니, 질문에는 회사 이름을
+        넣지 않습니다.
       </p>
       <StartWizard
         defaults={{

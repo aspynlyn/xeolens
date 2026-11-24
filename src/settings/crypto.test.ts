@@ -14,7 +14,7 @@ it("같은 값도 매번 다른 암호문", () => {
   assert.notEqual(encrypt("x", SECRET), encrypt("x", SECRET));
 });
 
-it("APP_SECRET 이 다르거나 짧으면 크게 실패한다", () => {
+it("APP_SECRET 이 다르거나 짧으면 오류", () => {
   const stored = encrypt("x", SECRET);
   assert.throws(() => decrypt(stored, "b".repeat(32)), /APP_SECRET/);
   assert.throws(() => encrypt("x", "short"), /APP_SECRET/);

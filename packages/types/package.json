@@ -1,0 +1,11 @@
+{
+  "name": "@xeolens/types",
+  "version": "0.1.0",
+  "description": "xeolens /api/v1 응답·요청 타입",
+  "license": "MIT",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts" } },
+  "files": ["dist", "README.md"],
+  "sideEffects": false
+}

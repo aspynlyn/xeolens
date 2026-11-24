@@ -1,7 +1,7 @@
 // 실행 요청은 runs 표에 queued 로 들어온다. 누가 넣든(스케줄, 수동 버튼, 외부 cron) worker 가 하나씩 처리한다.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { runs } from "../db/schema";
+import { prompts, runs } from "../db/schema";
 
 export async function enqueueRun(trigger: "schedule" | "manual"): Promise<number> {
   const { db } = getDb();
@@ -37,10 +37,14 @@ export async function failStaleRuns(): Promise<number> {
   return rows.length;
 }
 
-/** 정기 실행이 밀렸으면 하나 넣는다. 이미 대기·진행 중인 실행이 있으면 넣지 않는다. */
+/**
+ * 정기 실행이 밀렸으면 하나 넣는다. 이미 대기·진행 중인 실행이 있으면 넣지 않는다.
+ * 켜진 질문이 하나도 없으면(막 설치한 상태) 물을 것이 없으니 넣지 않는다.
+ */
 export async function enqueueScheduledIfDue(intervalHours: number, now = new Date()): Promise<number | null> {
   if (intervalHours <= 0) return null;
   const { db } = getDb();
+  if ((await db.$count(prompts, eq(prompts.active, true))) === 0) return null;
 
   const pending = await db
     .select({ id: runs.id })

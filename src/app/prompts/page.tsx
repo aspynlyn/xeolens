@@ -18,7 +18,7 @@ export default async function PromptsPage() {
       <h1>질문 관리</h1>
       <p className="muted">
         켜진 질문 {active}개를 실행마다 묻습니다. 지난 지표가 바뀌지 않도록 질문은 지우지 않고 끕니다.{" "}
-        <Link href="/start">질문 후보 만들기</Link>
+        <Link href="/start">질문 생성</Link>
       </p>
 
       <section className="block">

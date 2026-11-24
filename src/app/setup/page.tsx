@@ -55,7 +55,7 @@ export default async function SetupPage() {
                   name="apiKey"
                   type="password"
                   autoComplete="off"
-                  placeholder={p.keySource === "env" ? "환경 변수가 우선합니다" : "붙여넣기"}
+                  placeholder={p.keySource === "env" ? "환경 변수 값을 씁니다" : "붙여넣기"}
                   disabled={!view.appSecretOk || p.keySource === "env"}
                 />
               </label>

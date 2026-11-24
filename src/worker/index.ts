@@ -39,7 +39,7 @@ async function main() {
     try {
       await tick();
     } catch (err) {
-      // 한 번 실패해도 worker 는 계속 돈다. 원인은 로그로 크게 남긴다.
+      // 한 번 실패해도 worker 는 계속 돈다. 원인은 로그에 남긴다.
       console.error("[worker] 확인 중 오류:", err instanceof Error ? err.message : err);
     }
     await new Promise((r) => setTimeout(r, POLL_MS));

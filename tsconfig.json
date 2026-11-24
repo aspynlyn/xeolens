@@ -36,7 +36,8 @@
     "scripts/**/*.ts",
     ".next/types/**/*.ts",
     "drizzle.config.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    "packages/types/index.ts"
   ],
   "exclude": [
     "node_modules"

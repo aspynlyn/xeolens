@@ -6,10 +6,10 @@ import { pct } from "../format";
 export const dynamic = "force-dynamic";
 
 const QUADRANT: Record<NonNullable<TagRow["quadrant"]>, string> = {
-  strong: "강함: 많이 나오고 많이 인용됨",
+  strong: "많이 나오고 많이 인용됨",
   mentioned_not_cited: "나오지만 우리 페이지는 인용 안 됨",
   cited_not_mentioned: "인용되지만 이름은 덜 나옴",
-  weak: "약함: 둘 다 기준 아래",
+  weak: "둘 다 기준 아래",
 };
 
 const W = 520;
@@ -58,7 +58,7 @@ export default async function TagsPage({ searchParams }: { searchParams: SearchP
           ))}
         </svg>
       ) : (
-        <p className="muted">그릴 데이터가 없습니다. 질문에 태그를 달고 실행하면 나타납니다.</p>
+        <p className="muted">그릴 데이터가 없습니다. 질문에 태그를 달고 실행하면 나타납니다</p>
       )}
 
       <table>

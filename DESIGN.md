@@ -2,9 +2,9 @@
 
 AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 인용하는지 정기적으로 재는 셀프호스팅 오픈소스 도구.
 
-- 상태: 3단계(지표 뷰·읽기 API·화면) 완료, 4단계 전 (2026-11-23)
-- 이름 `xeolens`: xEO(SEO·GEO·AEO 등 모든 *EO) + lens. 2026-11-23 확정, npm·GitHub 에 같은 이름 없음 확인.
-- 라이선스: MIT (잠정)
+- 상태: v1 기능 완료, 공개 준비 (2026-11-24)
+- 이름 `xeolens`: xEO(SEO·GEO·AEO 등 모든 *EO) + lens.
+- 라이선스: MIT
 
 ## 0. 배경
 
@@ -33,6 +33,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 - pgvector, 임베딩 (v2 후보: 비슷한 질문 묶어 태그 추천, 같은 질문의 답변 변화량, 경쟁사 인용 페이지와 비슷한 우리 페이지 찾기). 답변 원문을 다 저장하므로 나중에 채워 넣을 수 있다.
 - 구글 AI 개요, 네이버 AI 브리핑 수집. 공식 API 가 없어 외부 SERP API 나 직접 크롤링이 필요하다. 지원 업체·가격·약관을 조사한 뒤 v2 에서 다시 본다(2026-11-23 보류).
 - 다른 DB(SQLite·MySQL) 지원
+- MCP 서버(v2 후보): 이미 띄운 xeolens 에 AI 가 붙어 "이번 주 노출률", "경쟁사만 인용된 질문" 같은 걸 대화로 묻게 한다. `/api/v1` 를 감싸기만 하면 된다.
 - 다중 사용자, 로그인 (v1은 단일 워크스페이스, API는 토큰)
 
 ## 3. 수집
@@ -52,9 +53,9 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 
 - **근사치라는 점을 화면에 쓴다.** API 답변은 사람이 앱에서 받는 답변과 같지 않다. 이 도구가 재는 건 "같은 질문을 API로 했을 때의 노출"이다.
 - **표본**: 같은 질문도 매번 답이 다르다. 실행 한 번에 질문 x 플랫폼마다 N번(기본 3) 묻는다. 지표 옆에 표본 수를 같이 보여준다.
-- **실패는 크게**: 호출이 실패하면 `answers.error` 에 남기고, 그 실행을 `partial`/`failed` 로 표시한다. 빠진 값을 0으로 채우지 않는다(null + 불완전 표시).
+- **실패는 드러나게**: 호출이 실패하면 `answers.error` 에 남기고, 그 실행을 `partial`/`failed` 로 표시한다. 빠진 값을 0으로 채우지 않는다(null + 불완전 표시).
 - **비용 미리보기**: 설정 화면에 "1회 실행 = API 호출 몇 번"(질문 수 x 플랫폼 수 x N)을 보여준다.
-- **주기**: 기본 주 1회(`SCHEDULE_INTERVAL_HOURS`, 0 이면 끔). 수동 실행 버튼도 둔다.
+- **주기**: 기본 주 1회(`SCHEDULE_INTERVAL_HOURS`, 0 이면 끔). 켜진 질문이 없으면 정기 실행을 넣지 않는다(막 설치한 상태에서 실패 기록이 쌓이지 않게). 수동 실행 버튼도 둔다.
 - **실행 큐**: 실행 요청은 `runs` 에 `queued` 로 들어가고, worker 가 하나씩 가져가 처리한다. 정기 실행, 수동 버튼, 외부 cron(`POST /api/v1/runs`, 3단계) 모두 같은 길을 탄다. worker 가 죽어 `running` 으로 남은 실행은 다음 시작 때 `failed` 로 닫는다.
 - **다시 판정**: 별칭을 고친 뒤 `pnpm cli rejudge` 로 저장된 답변 전체의 언급을 다시 계산한다.
 
@@ -132,7 +133,7 @@ settings      key (pk), value, encrypted bool
   - 함수 `xeolens_norm_domain`, `xeolens_domain_matches` (확장 아님, 일반 SQL 함수)
 - `domain_labels` 에는 흔한 소셜·커머스·매체 도메인 기본 목록을 넣어 둔다. 사용자가 바꾸거나 더할 수 있다.
 - 마이그레이션은 Drizzle 로 관리하고 컨테이너 시작 때 적용한다.
-  - 왜 Drizzle: 별도 쿼리 엔진 없는 순수 TS 라 이미지가 작고, 스키마 파일이 곧 행 타입이며, 마이그레이션이 평범한 SQL 파일로 남는다.
+  - 왜 Drizzle: 별도 쿼리 엔진 없는 순수 TS 라 이미지가 작고, 스키마 파일에서 행 타입이 바로 나오며, 마이그레이션이 평범한 SQL 파일로 남는다.
   - 테이블은 Drizzle 스키마에서 `drizzle-kit generate` 로 만든다.
   - 뷰는 `drizzle-kit generate --custom` 으로 빈 마이그레이션을 만들고 `CREATE OR REPLACE VIEW` 를 손으로 쓴다. drizzle-kit 의 뷰 비교가 테이블만큼 믿을 만하지 않아서다. 마이그레이션 체인은 하나로 유지한다.
 - 외래 키 삭제는 CASCADE 를 쓰지 않는다. 질문·브랜드는 지우지 않고 `active=false` 로 끈다(과거 지표가 바뀌지 않게).
@@ -211,7 +212,9 @@ settings      key (pk), value, encrypted bool
 1. 뼈대: package.json, compose, Dockerfile, Drizzle 스키마와 첫 마이그레이션, 빈 화면, `.env.example`
 2. 수집기 3개 + worker + 실행 이력 + 판정 규칙(단위 테스트 포함)
 3. 지표 뷰 + 읽기 API + 화면
-4. README(설치·비용 안내·한계), LICENSE, GitHub 공개(허락 후)
+4. README(설치·비용 안내·한계), LICENSE, 타입 패키지(`@xeolens/types`), GitHub 공개
+   - README 에 AI 에이전트용 설치 순서와 설치 확인(`/api/health`)을 둔다. 링크를 받은 에이전트가 clone 후 그대로 따라 할 수 있게 한다.
+   - GitHub 레포를 만든 뒤 GitHub Actions 로 태그마다 이미지를 GitHub Container Registry 에 올린다. 받은 사람이 빌드 없이 바로 띄울 수 있게 한다.
 
 ## 11. 다른 시스템에 붙이기
 

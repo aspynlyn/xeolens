@@ -1,5 +1,5 @@
 "use server";
-// 처음 설정: 회사 정보 저장 → 질문 후보 만들기 → 고른 것만 저장. DESIGN.md 4-1절.
+// 처음 설정: 회사 정보 저장 → 질문 생성 → 고른 것만 저장. DESIGN.md 4-1절.
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { addPrompts } from "@/admin/prompts";
