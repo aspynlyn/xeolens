@@ -10,7 +10,7 @@ export default async function RunsPage() {
 
   return (
     <>
-      <h1>실행 이력</h1>
+      <h1>실행 기록</h1>
       <form action={requestRun} className="inline">
         <button type="submit">지금 실행</button>
         <span className="muted">
@@ -48,7 +48,7 @@ export default async function RunsPage() {
           {runs.length === 0 && (
             <tr>
               <td colSpan={7} className="muted">
-                아직 실행이 없습니다.
+                아직 실행이 없습니다
               </td>
             </tr>
           )}

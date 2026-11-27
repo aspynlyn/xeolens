@@ -82,9 +82,9 @@ export async function setBrandActive(form: FormData): Promise<void> {
 export async function saveDomainLabel(_: ActionResult, form: FormData): Promise<ActionResult> {
   const domain = text(form.get("domain"));
   const type = text(form.get("type")) as (typeof DOMAIN_TYPES)[number];
-  if (!domain) return fail("도메인을 입력하세요.");
-  if (!DOMAIN_TYPES.includes(type)) return fail("유형을 고르세요.");
-  return guard(async () => `${(await upsertDomainLabel(domain, type)).domain} 저장`, "/setup");
+  if (!domain) return fail("사이트 주소를 넣으세요");
+  if (!DOMAIN_TYPES.includes(type)) return fail("분류를 고르세요");
+  return guard(async () => `${(await upsertDomainLabel(domain, type)).domain} 추가함`, "/setup");
 }
 
 export async function deleteDomainLabel(form: FormData): Promise<void> {

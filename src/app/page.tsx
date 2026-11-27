@@ -23,17 +23,78 @@ function Delta({ cur, prev, rank }: { cur: number | null; prev: number | null; r
   return <span className="muted">{d ? `직전 ${pct(prev)} · ${d}` : "직전 비교 없음"}</span>;
 }
 
+type TrendPoint = { weekStart: string; answers: number; exposure: number | null };
+
+/** 주간 노출률 선 차트. 답변이 없는 주(exposure null)는 선을 끊는다. */
+function TrendChart({ trend }: { trend: TrendPoint[] }) {
+  const W = 1200;
+  const H = 280;
+  const pad = { l: 44, r: 56, t: 16, b: 28 };
+  // 눈금 상한: 최댓값을 10%p 단위로 올림(최소 10%)
+  const top = Math.max(0.1, Math.ceil(Math.max(0, ...trend.map((t) => t.exposure ?? 0)) * 10) / 10);
+  const x = (i: number) => pad.l + (trend.length === 1 ? (W - pad.l - pad.r) / 2 : (i / (trend.length - 1)) * (W - pad.l - pad.r));
+  const y = (v: number) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
+  const pts = trend.map((t, i) => ({ ...t, i }));
+  // 끊긴 구간별로 선을 나눈다
+  const runs: (typeof pts)[] = [];
+  for (const p of pts) {
+    if (p.exposure === null) runs.push([]);
+    else (runs.at(-1) ?? (runs.push([]), runs.at(-1)!)).push(p);
+  }
+  const lines = runs.filter((r) => r.length > 0);
+  const last = [...pts].reverse().find((p) => p.exposure !== null);
+  return (
+    <svg className="trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="주간 노출률 추이">
+      {[0, 0.5, 1].map((f) => (
+        <g key={f}>
+          <line className="grid" x1={pad.l} x2={W - pad.r} y1={y(top * f)} y2={y(top * f)} />
+          <text className="tick" x={pad.l - 8} y={y(top * f) + 4} textAnchor="end">
+            {Math.round(top * f * 100)}%
+          </text>
+        </g>
+      ))}
+      {pts.map((p) => (
+        <text key={p.weekStart} className="tick" x={x(p.i)} y={H - 6} textAnchor="middle">
+          {p.weekStart.slice(5)}
+        </text>
+      ))}
+      {lines.map((r) => (
+        <g key={r[0]!.weekStart}>
+          {r.length > 1 && (
+            <path
+              className="area"
+              d={`M${x(r[0]!.i)},${y(0)} ${r.map((p) => `L${x(p.i)},${y(p.exposure!)}`).join(" ")} L${x(r.at(-1)!.i)},${y(0)}Z`}
+            />
+          )}
+          <path className="line" d={r.map((p, k) => `${k ? "L" : "M"}${x(p.i)},${y(p.exposure!)}`).join(" ")} />
+        </g>
+      ))}
+      {pts.map((p) =>
+        p.exposure === null ? null : (
+          <circle key={p.weekStart} className={p === last ? "pt last" : "pt"} cx={x(p.i)} cy={y(p.exposure)} r={p === last ? 4 : 3}>
+            <title>{`${p.weekStart} 주 · ${pct(p.exposure)} · n=${p.answers}`}</title>
+          </circle>
+        ),
+      )}
+      {last && (
+        <text className="val" x={x(last.i) + 10} y={y(last.exposure!) + 4}>
+          {pct(last.exposure)}
+        </text>
+      )}
+    </svg>
+  );
+}
+
 export default async function OverviewPage({ searchParams }: { searchParams: SearchParams }) {
   const { filter, error } = await readFilter(searchParams);
   const o = await getOverview(filter);
-  const maxTrend = Math.max(0.0001, ...o.trend.map((t) => t.exposure ?? 0));
 
   return (
     <>
       <h1>개요</h1>
       {o.sample.answers + o.sample.failed === 0 && o.previous.sample.answers === 0 && (
         <p className="note">
-          아직 수집한 답변이 없습니다. <Link href="/start">처음 설정</Link>에서 회사 정보와 질문을 넣고 실행해 보세요.
+          아직 수집한 답변이 없습니다. <Link href="/start">질문 추천</Link>에서 회사 정보로 추적할 질문을 고르고 실행해 보세요.
         </p>
       )}
       <FilterBar filter={filter} error={error} />
@@ -41,13 +102,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
         <SampleNote {...o.sample} /> <span className="muted">· 직전 같은 기간 답변 {o.previous.sample.answers}개</span>
       </p>
 
-      <div className="cards">
+      <div className="cards stats">
         {CARDS.map((c) => (
-          <div className="card" key={c.key}>
-            <div className="muted">{c.label}</div>
-            <div className="big">{c.rank ? (o.metrics[c.key] === null ? "–" : `${num(o.metrics[c.key])}위`) : pct(o.metrics[c.key])}</div>
+          <div className="card" key={c.key} title={c.help}>
+            <div className="card-head">
+              {c.label}
+              <span className="n">n={o.sample.answers}</span>
+            </div>
+            <div className={c.key === "exposure" ? "big key" : "big"}>{c.rank ? (o.metrics[c.key] === null ? "–" : `${num(o.metrics[c.key])}위`) : pct(o.metrics[c.key])}</div>
             <Delta cur={o.metrics[c.key]} prev={o.previous.metrics[c.key]} rank={c.rank} />
-            <p className="help">{c.help}</p>
           </div>
         ))}
       </div>
@@ -81,7 +144,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
             {o.byPlatform.length === 0 && (
               <tr>
                 <td colSpan={6} className="muted">
-                  이 기간에 수집된 답변이 없습니다.
+                  이 기간에 수집된 답변이 없습니다
                 </td>
               </tr>
             )}
@@ -89,21 +152,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
         </table>
       </section>
 
-      <section className="block">
-        <h2>주간 노출률 (최근 12주)</h2>
-        {o.trend.length === 0 ? (
-          <p className="muted">아직 데이터 없음</p>
-        ) : (
-          <div className="bars" role="img" aria-label="주간 노출률 막대">
-            {o.trend.map((t) => (
-              <div className="bar" key={t.weekStart} title={`${t.weekStart} 주 · ${pct(t.exposure)} · 답변 ${t.answers}개`}>
-                <span className="bar-val">{pct(t.exposure)}</span>
-                <span className="bar-fill" style={{ height: `${((t.exposure ?? 0) / maxTrend) * 100}%` }} />
-                <span className="bar-label">{t.weekStart.slice(5)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+      <section className="block panel">
+        <h2>주간 노출률 · 최근 12주</h2>
+        {o.trend.length === 0 ? <p className="muted">아직 데이터 없음</p> : <TrendChart trend={o.trend} />}
       </section>
     </>
   );

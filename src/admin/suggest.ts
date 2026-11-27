@@ -38,7 +38,7 @@ export async function buildSuggestions(req: SuggestRequest): Promise<Suggestions
   if ((req.method ?? "llm") === "llm") {
     const cfg = (await loadRunConfig()).platforms[0];
     if (!cfg) {
-      notes.push("API 키가 없어 질문 틀로 만들었습니다.");
+      notes.push("API 키가 없어 기본 질문으로 추천했습니다.");
     } else {
       const [row] = await db.select().from(settings).where(eq(settings.key, "suggest.instructions"));
       try {
@@ -53,7 +53,7 @@ export async function buildSuggestions(req: SuggestRequest): Promise<Suggestions
         );
         usedPlatform = `${cfg.platform} · ${cfg.model}`;
       } catch (err) {
-        notes.push(`${err instanceof Error ? err.message : String(err)}. 질문 틀로 만든 후보를 보여줍니다.`);
+        notes.push(`${err instanceof Error ? err.message : String(err)}. 기본 질문으로 추천합니다.`);
       }
     }
   }

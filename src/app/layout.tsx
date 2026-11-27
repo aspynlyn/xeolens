@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SCREENS } from "./nav";
+import { SCREEN_GROUPS } from "./nav";
+import { NavLinks, SideMenu, THEME_INIT, ThemeSwitch } from "./ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,22 +11,24 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko">
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+      </head>
       <body>
-        <header>
-          <span className="brand">xeolens</span>
-          <nav>
-            {SCREENS.map((s) => (
-              <Link key={s.href} href={s.href}>
-                {s.label}
-              </Link>
-            ))}
-          </nav>
-        </header>
-        <main>{children}</main>
-        <footer className="muted">
-          API 로 물어본 답변 기준의 근사치입니다. 사람이 앱에서 받는 답변과 다를 수 있습니다.
-        </footer>
+        <div className="shell">
+          <aside className="side">
+            <Link href="/" className="brand">
+              xeolens
+            </Link>
+            <SideMenu>
+              <NavLinks groups={SCREEN_GROUPS} />
+              <ThemeSwitch />
+              <p className="side-note">API 로 물어본 답변 기준의 근사치입니다. 사람이 앱에서 받는 답변과 다를 수 있습니다.</p>
+            </SideMenu>
+          </aside>
+          <main>{children}</main>
+        </div>
       </body>
     </html>
   );

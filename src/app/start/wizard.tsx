@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { PLATFORM_LABEL } from "../format";
 import { savePickedPrompts, suggestPrompts } from "./actions";
 
 const KIND_LABEL: Record<string, string> = {
@@ -44,16 +45,16 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
           </label>
           <div className="radio">
             <label>
-              <input type="radio" name="method" value="llm" defaultChecked={defaults.hasKey} disabled={!defaults.hasKey} /> LLM 으로 제안 (실패하면 틀)
+              <input type="radio" name="method" value="llm" defaultChecked={defaults.hasKey} disabled={!defaults.hasKey} /> AI로 추천받기 (실패 시 기본 질문 사용)
             </label>
             <label>
-              <input type="radio" name="method" value="template" defaultChecked={!defaults.hasKey} /> 틀만 (API 호출 없음)
+              <input type="radio" name="method" value="template" defaultChecked={!defaults.hasKey} /> 기본 질문만 쓰기 (AI 호출 안 함)
             </label>
           </div>
-          <button type="submit">{suggesting ? "생성 중" : "질문 생성"}</button>
+          <button type="submit">{suggesting ? "추천받는 중" : "질문 추천받기"}</button>
         </fieldset>
         <p className="muted small">
-          회사·경쟁사는 브랜드로 저장됩니다. 질문 후보는 아래에서 고르기 전에는 저장되지 않습니다.
+          회사와 경쟁사는 브랜드로 저장됩니다. 추천 질문은 아래에서 골라 저장하기 전에는 저장되지 않습니다.
         </p>
       </form>
 
@@ -66,7 +67,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
 
       {state && !state.error && (
         <section className="block">
-          <h2>근거</h2>
+          <h2>참고한 웹사이트</h2>
           {state.site ? (
             <ul className="small">
               <li>읽은 주소: {state.site.url}</li>
@@ -75,11 +76,11 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
               <li>대제목: {state.site.headings.join(" / ") || "–"}</li>
             </ul>
           ) : (
-            <p className="muted small">웹사이트 정보 없이 만듦</p>
+            <p className="muted small">웹사이트 정보 없이 추천함</p>
           )}
-          <p className="muted small">LLM: {state.usedPlatform ?? "쓰지 않음"}</p>
+          <p className="muted small">추천에 쓴 AI: {state.usedPlatform ? (PLATFORM_LABEL[state.usedPlatform] ?? state.usedPlatform) : "쓰지 않음 (기본 질문)"}</p>
 
-          <h2>후보 {state.candidates.length}개</h2>
+          <h2>추천 질문 {state.candidates.length}개</h2>
           <form action={save}>
             <fieldset disabled={saving}>
               <table>
@@ -106,7 +107,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
                         <input name={`tags-${i}`} defaultValue={c.tags.join(", ")} aria-label="태그" />
                       </td>
                       <td className="small">{KIND_LABEL[c.kind] ?? c.kind}</td>
-                      <td className="small muted">{c.source === "generated" ? "LLM" : "틀"}</td>
+                      <td className="small muted">{c.source === "generated" ? "AI" : "기본"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -120,7 +121,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
 
           {state.dropped.length > 0 && (
             <details>
-              <summary className="muted small">규칙으로 뺀 후보 {state.dropped.length}개</summary>
+              <summary className="muted small">걸러낸 질문 {state.dropped.length}개</summary>
               <ul className="small">
                 {state.dropped.map((d, i) => (
                   <li key={`${d.text}-${i}`}>

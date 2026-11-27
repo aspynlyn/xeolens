@@ -19,9 +19,9 @@ export const PLATFORM_LABEL: Record<string, string> = {
 export const TYPE_LABEL: Record<string, string> = {
   own: "자사",
   competitor: "경쟁사",
-  media: "매체",
-  social: "소셜",
-  commerce: "커머스",
+  media: "뉴스·위키",
+  social: "블로그·커뮤니티",
+  commerce: "쇼핑몰",
   other: "기타",
 };
 

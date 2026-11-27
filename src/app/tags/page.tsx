@@ -29,7 +29,7 @@ export default async function TagsPage({ searchParams }: { searchParams: SearchP
 
   return (
     <>
-      <h1>태그 사분면</h1>
+      <h1>태그별 비교</h1>
       <FilterBar filter={filter} error={error} />
       <p className="muted">
         가로 노출률, 세로 자사 인용 비중. 기준선은 같은 기간·플랫폼의 전체 값(노출률 {pct(r.baseline.exposure)}, 자사 인용 비중{" "}
@@ -37,7 +37,7 @@ export default async function TagsPage({ searchParams }: { searchParams: SearchP
       </p>
 
       {points.length > 0 && r.baseline.exposure !== null && r.baseline.ownCitationShare !== null ? (
-        <svg className="quad" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="태그 사분면">
+        <svg className="quad" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="태그별 노출률과 자사 인용 비중">
           <line x1={PAD} y1={H - PAD} x2={W - PAD_R} y2={H - PAD} className="axis" />
           <line x1={PAD} y1={PAD} x2={PAD} y2={H - PAD} className="axis" />
           <line x1={x(r.baseline.exposure)} y1={PAD} x2={x(r.baseline.exposure)} y2={H - PAD} className="base" />

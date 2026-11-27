@@ -95,7 +95,7 @@ export async function savePickedPrompts(_: SaveState, form: FormData): Promise<S
     const { created, skipped } = await addPrompts(rows);
     revalidatePath("/prompts");
     const extra = skipped.length ? ` 이미 있는 ${skipped.length}개는 건너뛰었습니다.` : "";
-    return { ok: true, message: `질문 ${created.length}개를 저장했습니다.${extra} 실행 이력에서 지금 실행을 누르면 바로 수집합니다.` };
+    return { ok: true, message: `질문 ${created.length}개를 저장했습니다.${extra} 실행 기록에서 지금 실행을 누르면 바로 수집합니다.` };
   } catch (err) {
     return { ok: false, message: `저장 실패: ${err instanceof Error ? err.message : String(err)}` };
   }

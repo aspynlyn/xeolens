@@ -13,7 +13,7 @@ export default async function CitationsPage({ searchParams }: { searchParams: Se
 
   return (
     <>
-      <h1>인용</h1>
+      <h1>인용 출처</h1>
       <FilterBar filter={filter} error={error} />
       <p className="muted">이 기간 인용 {r.totalCitations}건</p>
 

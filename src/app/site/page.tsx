@@ -97,7 +97,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
       )}
 
       {!report ? (
-        <p className="note">아직 끝난 진단이 없습니다.</p>
+        <p className="note">아직 끝난 진단이 없습니다</p>
       ) : (
         <>
           <p>
@@ -108,37 +108,35 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
             </span>
           </p>
 
-          <div className="cards">
-            <div className="card">
-              <div className="muted">GEO 통과율</div>
-              <div className="big">{pct(report.passRate)}</div>
+          <div className="cards stats">
+            <div className="card" title="통과 / (통과 + 경고 + 실패). 참고 항목은 뺍니다">
+              <div className="card-head">GEO 통과율</div>
+              <div className="big key">{pct(report.passRate)}</div>
               <span className="muted">
                 {report.previous && deltaPct(report.passRate, report.previous.passRate)
                   ? `직전 ${pct(report.previous.passRate)} · ${deltaPct(report.passRate, report.previous.passRate)}`
                   : "직전 비교 없음"}
               </span>
-              <p className="help">통과 / (통과 + 경고 + 실패). 참고 항목은 뺍니다</p>
             </div>
             <div className="card">
-              <div className="muted">판정</div>
+              <div className="card-head">
+                판정 <span className="n">실패 / 경고 / 통과</span>
+              </div>
               <div className="big">
                 <span className="r-fail">{report.counts.fail}</span> / <span className="r-warn">{report.counts.warn}</span> /{" "}
                 <span className="r-pass">{report.counts.pass}</span>
               </div>
-              <p className="help">실패 / 경고 / 통과</p>
             </div>
-            <div className="card">
-              <div className="muted">읽은 페이지</div>
+            <div className="card" title={`최대 ${report.audit.plannedPages}쪽. robots.txt 가 이 도구를 막은 페이지도 셉니다`}>
+              <div className="card-head">읽은 페이지</div>
               <div className="big">{report.pages.length}</div>
-              <p className="help">최대 {report.audit.plannedPages}쪽. robots.txt 가 이 도구를 막은 페이지도 셉니다</p>
             </div>
-            <div className="card">
-              <div className="muted">AI 가 인용한 페이지</div>
+            <div className="card" title="인용된 자사 페이지 중 경고·실패가 있는 수">
+              <div className="card-head">AI 가 인용한 페이지</div>
               <div className="big">
                 {citedWithIssues.length}
                 <span className="muted small"> / {cited.length}</span>
               </div>
-              <p className="help">인용된 자사 페이지 중 경고·실패가 있는 수</p>
             </div>
           </div>
 
@@ -172,7 +170,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
           <section className="block">
             <h2>AI 가 인용한 페이지</h2>
             {cited.length === 0 ? (
-              <p className="muted">AI 답변에 인용된 자사 페이지가 아직 없습니다.</p>
+              <p className="muted">AI 답변에 인용된 자사 페이지가 아직 없습니다</p>
             ) : (
               <table>
                 <tbody>
@@ -194,7 +192,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
           </section>
 
           <section className="block">
-            <h2>검사별</h2>
+            <h2>검사 항목별</h2>
             <table>
               <thead>
                 <tr>

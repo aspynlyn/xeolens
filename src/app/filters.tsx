@@ -39,7 +39,7 @@ export function FilterBar({ filter, error }: { filter: Filter; error: string | n
           ))}
         </select>
       </label>
-      <button type="submit">보기</button>
+      <button type="submit">적용</button>
       {error && <span className="note err">{error}</span>}
     </form>
   );
@@ -48,8 +48,9 @@ export function FilterBar({ filter, error }: { filter: Filter; error: string | n
 /** 표본 수와 실패 수. 실패가 있으면 불완전하다고 드러낸다. */
 export function SampleNote({ answers, failed }: { answers: number; failed: number }) {
   return (
-    <span className={failed ? "sample warn" : "sample"}>
-      답변 {answers}개{failed ? ` · 실패 ${failed}개(불완전)` : ""}
+    <span className={failed ? "sample warn" : "sample"} title={`성공 답변 ${answers}개${failed ? `, 실패 ${failed}개라 불완전` : ""}`}>
+      n={answers}
+      {failed ? ` · 실패 ${failed} 불완전` : ""}
     </span>
   );
 }

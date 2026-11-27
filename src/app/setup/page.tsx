@@ -113,15 +113,15 @@ export default async function SetupPage() {
         <h2>실행</h2>
         <ActionForm action={saveRunSettings} className="inline">
           <label>
-            질문 x 플랫폼마다 표본 수
+            같은 질문을 몇 번 물을지
             <input name="samples" type="number" min={1} max={20} defaultValue={view.samples} disabled={view.envOverrides.samples} />
           </label>
           <label>
-            정기 실행 주기(시간, 0 = 끔)
+            자동 실행 간격 (시간, 0이면 끔)
             <input name="interval" type="number" min={0} defaultValue={view.intervalHours} disabled={view.envOverrides.interval} />
           </label>
           <label>
-            실행 시각(0~23시, 비우면 상관없음)
+            자동 실행 시각 (0~23시, 비우면 아무 때나)
             <input
               name="hour"
               type="number"
@@ -134,11 +134,11 @@ export default async function SetupPage() {
           <button type="submit">저장</button>
         </ActionForm>
         <p className="muted">
-          1회 실행 = 질문 {activePrompts}개 x 키가 있는 플랫폼 {ready}곳 x 표본 {view.samples} ={" "}
-          <strong>API 호출 {callsPerRun}번</strong>. 웹 검색 도구 요금이 호출마다 따로 붙습니다.
+          한 번 실행하면 질문 {activePrompts}개를 플랫폼 {ready}곳에 {view.samples}번씩, 모두{" "}
+          <strong>{callsPerRun}번</strong> 물어봅니다. 웹 검색 요금이 물을 때마다 따로 붙습니다.
         </p>
         <p className="muted">
-          실행 시각을 정하면 주기를 일 단위로 올려 그날 그 시각 이후에 돕니다. 시간대는 {view.timeZone} 입니다(TZ 로 바꿈).
+          자동 실행 시각을 정하면 간격을 하루 단위로 맞춰 그날 그 시각이 지나면 실행합니다. 시간대는 {view.timeZone} 입니다(TZ 환경 변수로 바꿈).
         </p>
       </section>
 
@@ -186,10 +186,10 @@ export default async function SetupPage() {
       </section>
 
       <section className="block">
-        <h2>질문 제안 지시문</h2>
+        <h2>AI 추천 지시문</h2>
         <p className="muted">
-          처음 설정에서 LLM 에게 주는 지시문입니다. 회사 정보와 금지 규칙(우리 이름 넣지 않기 등)은 뒤에 자동으로 붙고, 결과는
-          코드로 한 번 더 거릅니다.
+          질문 추천에서 AI 에게 주는 지시문입니다. 회사 정보와 금지 규칙(우리 이름 넣지 않기 등)은 뒤에 자동으로 붙고, 결과는
+          규칙으로 한 번 더 거릅니다.
         </p>
         <form action={saveInstructions}>
           <textarea name="instructions" rows={7} className="full" defaultValue={view.instructions ?? DEFAULT_INSTRUCTIONS} />
@@ -203,20 +203,31 @@ export default async function SetupPage() {
       </section>
 
       <section className="block">
-        <h2>도메인 유형</h2>
-        <p className="muted">자사·경쟁사는 브랜드 도메인으로 정해지고, 나머지 인용 도메인은 이 목록으로 나눕니다. 목록에 없으면 기타.</p>
+        <h2>인용 사이트 분류</h2>
+        <p className="muted">
+          AI 답변이 인용한 사이트를 뉴스·블로그·쇼핑몰로 나눠 인용 출처 화면에 보여줍니다. 우리·경쟁사 사이트는 위의 브랜드에서
+          정하고, 여기 없는 사이트는 기타로 셉니다. 하위 주소도 같이 묶입니다(blog.naver.com 을 넣으면 m.blog.naver.com 도).
+        </p>
         <ActionForm action={saveDomainLabel} className="inline">
-          <input name="domain" placeholder="blog.example.com" aria-label="도메인" />
-          <select name="type" aria-label="유형" defaultValue="media">
-            {DOMAIN_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABEL[t]}
-              </option>
-            ))}
-          </select>
-          <button type="submit">저장</button>
+          <label>
+            사이트 주소
+            <input name="domain" placeholder="예: news.example.com" />
+          </label>
+          <label>
+            분류
+            <select name="type" defaultValue="media">
+              {DOMAIN_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit">추가</button>
         </ActionForm>
-        <ul className="chips">
+        <details>
+          <summary className="muted">분류된 사이트 {labels.length}개 보기</summary>
+          <ul className="chips">
           {labels.map((l) => (
             <li key={l.domain}>
               <span className="muted">{TYPE_LABEL[l.type]}</span> {l.domain}
@@ -229,6 +240,7 @@ export default async function SetupPage() {
             </li>
           ))}
         </ul>
+        </details>
       </section>
     </>
   );

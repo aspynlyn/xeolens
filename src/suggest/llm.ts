@@ -90,6 +90,6 @@ export async function generateCandidates(cfg: PlatformConfig, instructions: stri
     return parseCandidates(text);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`질문 제안 실패(${cfg.platform}): ${redact(msg, [cfg.apiKey])}`, { cause: err instanceof CollectError ? undefined : err });
+    throw new Error(`AI 질문 추천 실패(${cfg.platform}): ${redact(msg, [cfg.apiKey])}`, { cause: err instanceof CollectError ? undefined : err });
   }
 }
