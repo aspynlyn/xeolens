@@ -82,6 +82,34 @@ export default async function SetupPage() {
       </section>
 
       <section className="block">
+        <h2>AI 게이트웨이(라우터)</h2>
+        {view.gateway.url ? (
+          <>
+            <p className="note ok">
+              켜짐. 아래 플랫폼은 API 키 대신 게이트웨이 토큰으로 게이트웨이를 거쳐 부릅니다.
+              {!view.gateway.tokenSet && <span className="r-fail"> AI_GATEWAY_TOKEN 이 없어 실행이 멈춥니다.</span>}
+            </p>
+            <table>
+              <tbody>
+                {view.gateway.platforms.map((p) => (
+                  <tr key={p}>
+                    <td>{PLATFORM_LABEL[p]}</td>
+                    <td className="url">{view.gateway.baseUrls[p]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        ) : (
+          <p className="muted">꺼짐. 위의 API 키로 각 플랫폼을 직접 부릅니다.</p>
+        )}
+        <p className="help">
+          키를 모아 둔 게이트웨이를 거쳐 부르려면 환경 변수 AI_GATEWAY_URL, AI_GATEWAY_TOKEN 을 줍니다(README 의 AI 게이트웨이). 보내는 곳이
+          바뀌는 설정이라 화면에서는 바꾸지 않습니다.
+        </p>
+      </section>
+
+      <section className="block">
         <h2>실행</h2>
         <ActionForm action={saveRunSettings} className="inline">
           <label>

@@ -185,6 +185,8 @@ export type SettingsView = {
   envOverrides: { samples: boolean; interval: boolean; hour: boolean };
   /** 질문 제안 지시문. 저장값이 없으면 null(기본값 사용) */
   instructions: string | null;
+  /** AI 게이트웨이(라우터). 환경 변수로만 정하고 화면은 보여주기만 한다. url 이 null 이면 꺼짐 */
+  gateway: { url: string | null; tokenSet: boolean; platforms: Platform[]; baseUrls: Partial<Record<Platform, string>> };
 };
 
 export async function loadSettingsView(env = process.env): Promise<SettingsView> {
@@ -217,6 +219,12 @@ export async function loadSettingsView(env = process.env): Promise<SettingsView>
     timeZone: scheduleTimeZone(),
     envOverrides: { samples: !!env.SAMPLES_PER_PROMPT, interval: !!env.SCHEDULE_INTERVAL_HOURS, hour: !!env.SCHEDULE_HOUR },
     instructions: rows.get("suggest.instructions")?.value ?? null,
+    gateway: {
+      url: env.AI_GATEWAY_URL || null,
+      tokenSet: !!env.AI_GATEWAY_TOKEN,
+      platforms: gateway,
+      baseUrls: Object.fromEntries(gateway.map((p) => [p, env[BASE_URL_ENV[p]] || env.AI_GATEWAY_URL!.replace(/\/+$/, "")])),
+    },
   };
 }
 
