@@ -98,3 +98,11 @@ export function dedupeCitations(citations: readonly CollectedCitation[]): Collec
   }
   return [...seen.values()];
 }
+
+/**
+ * 인증 헤더. 게이트웨이가 토큰을 받을 헤더를 정했으면(authHeader, 예: x-bf-vk) 그 헤더 하나로 보내고,
+ * 아니면 플랫폼 기본 헤더(fallback)를 쓴다.
+ */
+export function authHeaders(cfg: { apiKey: string; authHeader?: string }, fallback: Record<string, string>): Record<string, string> {
+  return cfg.authHeader ? { [cfg.authHeader]: cfg.apiKey } : fallback;
+}

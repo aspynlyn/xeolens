@@ -1,6 +1,6 @@
 // 플랫폼별 수집기. 공식 API 만 쓰고, 웹 검색(그라운딩)을 켠 상태로 묻는다. DESIGN.md 3절.
 import type { Platform } from "../db/schema";
-import { arr, CollectError, isObj, postJson, str, type CollectedCitation, type Collector } from "./types";
+import { arr, authHeaders, CollectError, isObj, postJson, str, type CollectedCitation, type Collector } from "./types";
 
 // ---------- ChatGPT: OpenAI Responses API + web_search ----------
 
@@ -26,7 +26,7 @@ const chatgpt: Collector = async (cfg, prompt, signal) => {
   const base = cfg.baseUrl ?? "https://api.openai.com";
   const raw = await postJson(
     `${base}/v1/responses`,
-    { authorization: `Bearer ${cfg.apiKey}` },
+    authHeaders(cfg, { authorization: `Bearer ${cfg.apiKey}` }),
     { model: cfg.model, input: prompt, tools: [{ type: "web_search" }] },
     signal,
   );
@@ -81,7 +81,7 @@ const gemini: Collector = async (cfg, prompt, signal) => {
   const base = cfg.baseUrl ?? "https://generativelanguage.googleapis.com";
   const raw = await postJson(
     `${base}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
-    { "x-goog-api-key": cfg.apiKey },
+    authHeaders(cfg, { "x-goog-api-key": cfg.apiKey }),
     { contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }] },
     signal,
   );
@@ -144,7 +144,7 @@ const perplexity: Collector = async (cfg, prompt, signal) => {
   const base = cfg.baseUrl ?? "https://api.perplexity.ai";
   const raw = await postJson(
     `${base}/v1/agent`,
-    { authorization: `Bearer ${cfg.apiKey}` },
+    authHeaders(cfg, { authorization: `Bearer ${cfg.apiKey}` }),
     { effort: cfg.model, input: prompt, tools: [{ type: "web_search" }] },
     signal,
   );
@@ -153,4 +153,66 @@ const perplexity: Collector = async (cfg, prompt, signal) => {
   return { ...parsed, raw };
 };
 
-export const COLLECTORS: Record<Platform, Collector> = { chatgpt, gemini, perplexity };
+// ---------- Claude: Anthropic Messages API + web_search ----------
+// 기본 웹 검색 도구(web_search_20250305)를 직접 부른다. 모든 모델·플랫폼에서 되고, 동적 필터링(코드 실행)을 쓰지 않는다.
+
+export const ANTHROPIC_VERSION = "2026-10-21";
+const CLAUDE_MAX_PAUSES = 3;
+
+/**
+ * 답변 본문과 인용. 본문은 마지막 검색 결과 뒤의 text 블록만 잇는다(검색 전 "찾아볼게요" 같은 말은 뺀다).
+ * 인용은 본문 text 블록의 web_search_result_location 만 쓴다. 검색만 하고 인용하지 않은 결과는 넣지 않는다.
+ */
+export function parseClaude(content: unknown): { text: string; citations: CollectedCitation[] } {
+  const blocks = arr(content).filter(isObj);
+  let start = 0;
+  blocks.forEach((b, i) => {
+    if (b.type === "server_tool_use" || b.type === "web_search_tool_result") start = i + 1;
+  });
+  const texts: string[] = [];
+  const citations: CollectedCitation[] = [];
+  for (const b of blocks.slice(start)) {
+    if (b.type !== "text") continue;
+    if (typeof b.text === "string") texts.push(b.text);
+    for (const c of arr(b.citations)) {
+      if (!isObj(c) || c.type !== "web_search_result_location") continue;
+      const url = str(c.url);
+      if (url) citations.push({ url, title: str(c.title) });
+    }
+  }
+  return { text: texts.join("").trim(), citations };
+}
+
+const claude: Collector = async (cfg, prompt, signal) => {
+  const base = cfg.baseUrl ?? "https://api.anthropic.com";
+  const headers = { ...authHeaders(cfg, { "x-api-key": cfg.apiKey }), "anthropic-version": ANTHROPIC_VERSION };
+  const messages: unknown[] = [{ role: "user", content: prompt }];
+  const content: unknown[] = [];
+  let raw: unknown;
+  // 검색이 길어지면 pause_turn 으로 멈춘다. 받은 내용을 그대로 돌려보내 이어서 받는다.
+  for (let i = 0; i <= CLAUDE_MAX_PAUSES; i++) {
+    raw = await postJson(
+      `${base}/v1/messages`,
+      headers,
+      {
+        model: cfg.model,
+        max_tokens: 8000,
+        output_config: { effort: "low" },
+        messages,
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }],
+      },
+      signal,
+    );
+    const part = arr(isObj(raw) ? raw.content : undefined);
+    content.push(...part);
+    const stop = isObj(raw) ? raw.stop_reason : undefined;
+    if (stop === "refusal") throw new CollectError("Claude 가 답변을 거절했습니다.", false, raw);
+    if (stop !== "pause_turn") break;
+    messages.push({ role: "assistant", content: part });
+  }
+  const parsed = parseClaude(content);
+  if (!parsed.text) throw new CollectError("응답에 답변 텍스트가 없습니다.", false, raw);
+  return { ...parsed, raw };
+};
+
+export const COLLECTORS: Record<Platform, Collector> = { chatgpt, gemini, perplexity, claude };

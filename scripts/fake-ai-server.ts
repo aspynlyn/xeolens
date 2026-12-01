@@ -55,12 +55,38 @@ function perplexity(prompt: string) {
   };
 }
 
+// Claude: 검색 전 말, 검색 호출과 결과, 인용이 붙은 본문 순서(공식 문서의 응답 모양).
+function claude(prompt: string) {
+  return {
+    content: [
+      { type: "text", text: "찾아볼게요." },
+      { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "휴대폰" } },
+      {
+        type: "web_search_tool_result",
+        tool_use_id: "srvtoolu_1",
+        content: [
+          { type: "web_search_result", url: "https://www.acme.test/plan", title: "에이크미 요금제", encrypted_content: "x" },
+          { type: "web_search_result", url: "https://unused.example/", title: "안 쓴 결과", encrypted_content: "y" },
+        ],
+      },
+      { type: "text", text: `[claude] ${prompt} → ` },
+      {
+        type: "text",
+        text: "에이크미 요금제가 무난합니다.",
+        citations: [{ type: "web_search_result_location", url: "https://www.acme.test/plan", title: "에이크미 요금제", cited_text: "요금제" }],
+      },
+    ],
+    stop_reason: "end_turn",
+    usage: { input_tokens: 10, output_tokens: 10, server_tool_use: { web_search_requests: 1 } },
+  };
+}
+
 createServer((req, res) => {
   let body = "";
   req.on("data", (c: Buffer) => (body += c.toString()));
   req.on("end", () => {
     const json = JSON.parse(body || "{}") as Record<string, unknown>;
-    const prompt = JSON.stringify(json.input ?? json.contents ?? "");
+    const prompt = JSON.stringify(json.input ?? json.contents ?? json.messages ?? "");
     const url = req.url ?? "";
     const send = (status: number, payload: unknown) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -70,6 +96,7 @@ createServer((req, res) => {
     if (url.endsWith("/v1/responses")) return send(200, openai(prompt));
     if (url.includes(":generateContent")) return send(200, gemini(prompt));
     if (url.endsWith("/v1/agent")) return send(200, perplexity(prompt));
+    if (url.endsWith("/v1/messages")) return send(200, claude(prompt));
     send(404, { error: "unknown path" });
   });
 }).listen(PORT, () => console.log(`fake AI server :${PORT}`));

@@ -35,5 +35,19 @@ test("AI_GATEWAY_PLATFORMS 로 일부만 게이트웨이로 보내고 나머지�
 
 test("토큰이 없거나 모르는 플랫폼이면 조용히 넘기지 않고 멈춘다", () => {
   assert.throws(() => resolvePlatformAccess("chatgpt", { AI_GATEWAY_URL: "https://gw.acme.test" }, undefined), /AI_GATEWAY_TOKEN/);
-  assert.throws(() => gatewayPlatforms({ AI_GATEWAY_URL: "https://gw.acme.test", AI_GATEWAY_PLATFORMS: "claude" }), /claude/);
+  assert.throws(() => gatewayPlatforms({ AI_GATEWAY_URL: "https://gw.acme.test", AI_GATEWAY_PLATFORMS: "grok" }), /grok/);
+});
+
+test("AI_GATEWAY_TOKEN_HEADER 를 주면 토큰을 그 헤더 하나로 보낸다", () => {
+  const env = { AI_GATEWAY_URL: "https://gw.acme.test", AI_GATEWAY_TOKEN: "t", AI_GATEWAY_TOKEN_HEADER: "X-BF-VK" };
+  assert.deepEqual(resolvePlatformAccess("gemini", env, undefined), {
+    apiKey: "t",
+    baseUrl: "https://gw.acme.test",
+    source: "gateway",
+    authHeader: "x-bf-vk",
+  });
+  // 게이트웨이로 안 보내는 플랫폼은 헤더 설정을 쓰지 않는다
+  const partial = { ...env, AI_GATEWAY_PLATFORMS: "chatgpt", GEMINI_API_KEY: "g" };
+  assert.equal(resolvePlatformAccess("gemini", partial, undefined).authHeader, undefined);
+  assert.throws(() => resolvePlatformAccess("chatgpt", { ...env, AI_GATEWAY_TOKEN_HEADER: "bad header" }, undefined), /헤더 이름/);
 });

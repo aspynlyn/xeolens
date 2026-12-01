@@ -1,6 +1,6 @@
 # xeolens
 
-AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 출처로 인용하는지 정기적으로 재는 셀프호스팅 도구.
+AI 답변 엔진(ChatGPT·Gemini·Perplexity·Claude)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 출처로 인용하는지 정기적으로 재는 셀프호스팅 도구.
 
 Self-hosted tracker for how often AI answer engines mention your brand and which sites they cite.
 
@@ -14,7 +14,7 @@ Self-hosted tracker for how often AI answer engines mention your brand and which
 
 ## 빠른 시작
 
-필요한 것: Docker, 플랫폼 API 키 하나 이상(OpenAI, Gemini, Perplexity 중).
+필요한 것: Docker, 플랫폼 API 키 하나 이상(OpenAI, Gemini, Perplexity, Anthropic 중).
 
 ```bash
 git clone https://github.com/aspynlyn/xeolens.git
@@ -53,7 +53,7 @@ curl -s http://localhost:3000/api/health
 코딩 에이전트에게 이 레포 링크를 주고 설치를 맡겨도 된다. 에이전트는 아래 순서대로 하면 된다.
 
 1. 사람에게 물어서 받는 것
-   - 플랫폼 API 키: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` 중 가진 것. 키는 채팅에 붙이지 말고 사람이 `.env` 에 직접 넣게 한다.
+   - 플랫폼 API 키: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY` 중 가진 것. 키는 채팅에 붙이지 말고 사람이 `.env` 에 직접 넣게 한다.
    - 포트: 3000 이 이미 쓰이고 있으면 다른 포트
    - 외부 Postgres 를 쓸지(쓰면 `DATABASE_URL`)
 2. 에이전트가 만드는 것(macOS·Linux 공통)
@@ -122,7 +122,7 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 
 | 검사 | 판정 |
 |---|---|
-| AI 크롤러 허용 | robots.txt 해석. 답변용 검색 크롤러(OAI-SearchBot, Googlebot, PerplexityBot)가 막히면 실패, 사용자 요청용(ChatGPT-User, Perplexity-User)은 경고. 학습용(GPTBot, Google-Extended)은 보여만 준다 |
+| AI 크롤러 허용 | robots.txt 해석. 답변용 검색 크롤러(OAI-SearchBot, Googlebot, PerplexityBot, Claude-SearchBot)가 막히면 실패, 사용자 요청용(ChatGPT-User, Perplexity-User, Claude-User)은 경고. 학습용(GPTBot, Google-Extended, ClaudeBot)은 보여만 준다 |
 | 인용 차단 지시어 | meta robots·X-Robots-Tag 의 noindex, nosnippet, max-snippet:0 이면 실패 |
 | JS 없이 읽히는 본문 | 받은 HTML 본문 400자 이상 통과, 100자 미만 실패 |
 | 구조화 데이터 | JSON-LD 없으면 경고, 깨졌으면 실패 |
@@ -137,10 +137,10 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 
 1회 실행 API 호출 수 = 켜진 질문 수 x 키가 있는 플랫폼 수 x 표본 수(기본 3)
 
-예: 질문 30개 x 플랫폼 3곳 x 표본 3 = 실행 1번에 270회, 주 1회면 한 달에 약 1,170회.
+예: 질문 30개 x 플랫폼 4곳 x 표본 3 = 실행 1번에 360회, 주 1회면 한 달에 약 1,560회.
 
 - 같은 질문도 매번 답이 달라서 표본을 여러 번 뜬다. 비용을 줄이려면 표본 수를 줄인다(설정 화면, `SAMPLES_PER_PROMPT`).
-- 호출마다 모델 토큰 요금과 웹 검색(그라운딩) 도구 요금이 따로 붙는다. 요금은 바뀌므로 각 공식 요금 페이지를 확인한다.
+- 호출마다 모델 토큰 요금과 웹 검색(그라운딩) 도구 요금이 따로 붙는다. 검색 결과도 입력 토큰으로 세므로, 웹 검색을 켠 호출은 입력 토큰이 수천~수만 개가 된다. 요금은 바뀌므로 각 공식 요금 페이지를 확인한다.
 - 설정 화면에 1회 실행 호출 수가 미리 나온다.
 - 질문 추천은 추천받을 때 AI 를 한 번 부른다. 웹 검색은 쓰지 않는다.
 
@@ -152,10 +152,11 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 | `APP_SECRET` | 화면에서 저장하는 API 키를 암호화하는 키(AES-256-GCM). 32자 이상 |
 | `API_TOKEN` | API 읽기 토큰 |
 | `API_WRITE_TOKEN` | API 읽기·쓰기 토큰 |
-| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY` | 플랫폼 키. 화면에서 넣어도 된다. 환경 변수가 우선 |
-| `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY` | 플랫폼 키. 화면에서 넣어도 된다. 환경 변수가 우선 |
+| `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL`, `ANTHROPIC_MODEL` | 모델(Perplexity 는 effort). 비우면 기본값 |
 | `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN` | AI 게이트웨이를 거쳐 부를 때. 아래 "AI 게이트웨이" 참고 |
-| `AI_GATEWAY_PLATFORMS` | 게이트웨이로 보낼 플랫폼(`chatgpt,gemini,perplexity` 중). 비우면 셋 다 |
+| `AI_GATEWAY_PLATFORMS` | 게이트웨이로 보낼 플랫폼(`chatgpt,gemini,perplexity,claude` 중). 비우면 전부 |
+| `AI_GATEWAY_TOKEN_HEADER` | 게이트웨이 토큰을 실을 헤더 이름(예: `x-bf-vk`). 비우면 플랫폼 기본 헤더 |
 | `AUDIT_MAX_PAGES` | GEO 진단 한 번에 읽을 최대 페이지 수. 기본 50 |
 | `AUDIT_DELAY_MS` | GEO 진단에서 요청 사이 간격(ms). 기본 500 |
 | `AUDIT_START_URLS` | GEO 진단 시작 주소(쉼표로 여럿). 첫 페이지가 루트가 아닐 때. 자사 도메인이어야 한다 |
@@ -193,8 +194,11 @@ AI_GATEWAY_TOKEN=...            # 게이트웨이가 받는 토큰
 | ChatGPT | `{URL}/v1/responses` | `Authorization: Bearer` |
 | Gemini | `{URL}/v1beta/models/{모델}:generateContent` | `x-goog-api-key` |
 | Perplexity | `{URL}/v1/agent` | `Authorization: Bearer` |
+| Claude | `{URL}/v1/messages` (`anthropic-version` 헤더 함께) | `x-api-key` |
 
-- 게이트웨이가 플랫폼마다 경로를 나눠 받으면 `OPENAI_BASE_URL` 처럼 플랫폼별 주소를 같이 준다. 그쪽이 우선한다.
+- 게이트웨이가 토큰을 다른 헤더로 받으면 `AI_GATEWAY_TOKEN_HEADER` 로 헤더 이름을 준다. 그러면 위 기본 헤더 대신 그 헤더 하나로 토큰을 보낸다.
+- 게이트웨이가 플랫폼마다 경로를 나눠 받으면 `OPENAI_BASE_URL` 처럼 플랫폼별 주소를 같이 준다(`ANTHROPIC_BASE_URL` 포함). 그쪽이 우선한다.
+- 예: Bifrost 는 `AI_GATEWAY_TOKEN_HEADER=x-bf-vk`, `OPENAI_BASE_URL={URL}/openai`, `GEMINI_BASE_URL={URL}/genai`, `ANTHROPIC_BASE_URL={URL}/anthropic` 로 원래 API 모양 그대로 넘긴다.
 - 설정은 환경 변수로만 한다. 설정 화면에는 켜짐 여부와 플랫폼별로 실제 부르는 주소만 보이고, 키 출처가 "AI 게이트웨이"로 바뀌며 그 플랫폼의 키 칸은 막힌다.
 
 ### 운영 DB 에 붙일 때
@@ -268,7 +272,7 @@ API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 �
 - Gemini 출처 주소는 구글 리다이렉트 주소라 실제 주소로 풀어서 저장한다. 풀지 못하면 리다이렉트 주소가 그대로 남는다.
 - 구글 AI 개요, 네이버 AI 브리핑 등 공식 API 가 없는 곳은 수집하지 않는다.
 - GEO 진단은 서버가 준 HTML 만 본다. 자바스크립트로 그리는 내용은 본문으로 세지 않는다(AI 크롤러 대부분과 같다). 크롤러가 실제로 들어왔는지(서버 로그)는 보지 않는다.
-- ChatGPT·Perplexity 수집기는 공식 문서(2026-11)를 따라 만들었고 Gemini 수집기만 실제 키로 확인했다. 문제를 찾으면 이슈로 알려 주면 좋겠다.
+- Perplexity·Claude 수집기는 공식 문서(2026-11~12)를 따라 만들었고, ChatGPT·Gemini 수집기는 실제 키로 확인했다. 문제를 찾으면 이슈로 알려 주면 좋겠다.
 - 화면에는 로그인이 없다. 키·브랜드·질문을 바꿀 수 있으므로 공개망에 그대로 열지 말고 사내망, VPN, 앞단 인증 뒤에 둔다.
 
 ## 개발

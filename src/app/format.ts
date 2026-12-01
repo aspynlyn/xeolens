@@ -14,6 +14,7 @@ export const PLATFORM_LABEL: Record<string, string> = {
   chatgpt: "ChatGPT",
   gemini: "Gemini",
   perplexity: "Perplexity",
+  claude: "Claude",
 };
 
 export const TYPE_LABEL: Record<string, string> = {

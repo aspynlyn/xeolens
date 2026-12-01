@@ -1,6 +1,6 @@
 // 질문 후보를 LLM 으로 만든다. 웹 검색은 쓰지 않는다(설정 단계 한 번, 비용 최소).
-import { parseGemini, parseOpenAI, parsePerplexity } from "../collectors";
-import { CollectError, isObj, postJson, redact } from "../collectors/types";
+import { ANTHROPIC_VERSION, parseClaude, parseGemini, parseOpenAI, parsePerplexity } from "../collectors";
+import { authHeaders, CollectError, isObj, postJson, redact } from "../collectors/types";
 import type { PlatformConfig } from "../settings";
 import { CANDIDATE_KINDS, type Candidate, type CandidateKind, type SuggestInput } from "./types";
 
@@ -59,7 +59,7 @@ export function parseCandidates(text: string): Candidate[] {
 }
 
 async function askText(cfg: PlatformConfig, prompt: string, signal: AbortSignal): Promise<string> {
-  const auth = { authorization: `Bearer ${cfg.apiKey}` };
+  const auth = authHeaders(cfg, { authorization: `Bearer ${cfg.apiKey}` });
   switch (cfg.platform) {
     case "chatgpt":
       return parseOpenAI(
@@ -69,7 +69,7 @@ async function askText(cfg: PlatformConfig, prompt: string, signal: AbortSignal)
       return parseGemini(
         await postJson(
           `${cfg.baseUrl ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
-          { "x-goog-api-key": cfg.apiKey },
+          authHeaders(cfg, { "x-goog-api-key": cfg.apiKey }),
           {
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json" },
@@ -81,6 +81,15 @@ async function askText(cfg: PlatformConfig, prompt: string, signal: AbortSignal)
       return parsePerplexity(
         await postJson(`${cfg.baseUrl ?? "https://api.perplexity.ai"}/v1/agent`, auth, { effort: cfg.model, input: prompt }, signal),
       ).text;
+    case "claude": {
+      const raw = await postJson(
+        `${cfg.baseUrl ?? "https://api.anthropic.com"}/v1/messages`,
+        { ...authHeaders(cfg, { "x-api-key": cfg.apiKey }), "anthropic-version": ANTHROPIC_VERSION },
+        { model: cfg.model, max_tokens: 8000, output_config: { effort: "low" }, messages: [{ role: "user", content: prompt }] },
+        signal,
+      );
+      return parseClaude(isObj(raw) ? raw.content : undefined).text;
+    }
   }
 }
 

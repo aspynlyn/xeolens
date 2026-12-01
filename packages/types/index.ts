@@ -3,7 +3,7 @@
 // 계산할 표본이 없으면 값은 null 이다(0 이 아니다).
 // 다른 패키지를 가져오지 않는다(타입만 담은 독립 패키지).
 
-export type Platform = "chatgpt" | "gemini" | "perplexity";
+export type Platform = "chatgpt" | "gemini" | "perplexity" | "claude";
 
 export type Period = { from: string; to: string; platform: Platform | null };
 

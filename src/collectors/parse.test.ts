@@ -1,8 +1,8 @@
 // 응답 파싱 테스트. 모양은 각 공식 문서의 응답 형식을 따르고, 내용은 지어낸 값이다.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseGemini, parseOpenAI, parsePerplexity } from "./index";
-import { dedupeCitations } from "./types";
+import { parseClaude, parseGemini, parseOpenAI, parsePerplexity } from "./index";
+import { authHeaders, dedupeCitations } from "./types";
 
 describe("parseOpenAI", () => {
   it("message 의 output_text 와 url_citation 을 모은다", () => {
@@ -107,5 +107,51 @@ describe("dedupeCitations", () => {
       { url: "https://b.test", title: "B" },
       { url: "https://a.test/2", title: "A2" },
     ]);
+  });
+});
+
+it("authHeaders: 게이트웨이 헤더가 정해지면 그 헤더 하나만 보낸다", () => {
+  assert.deepEqual(authHeaders({ apiKey: "k" }, { authorization: "Bearer k" }), { authorization: "Bearer k" });
+  assert.deepEqual(authHeaders({ apiKey: "vk", authHeader: "x-bf-vk" }, { "x-goog-api-key": "vk" }), { "x-bf-vk": "vk" });
+});
+
+describe("parseClaude", () => {
+  const content = [
+    { type: "text", text: "찾아볼게요." },
+    { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "q" } },
+    {
+      type: "web_search_tool_result",
+      tool_use_id: "s1",
+      content: [
+        { type: "web_search_result", url: "https://a.test/1", title: "A" },
+        { type: "web_search_result", url: "https://b.test/2", title: "B" },
+      ],
+    },
+    { type: "text", text: "검색 결과로는 " },
+    {
+      type: "text",
+      text: "에이크미가 낫습니다.",
+      citations: [{ type: "web_search_result_location", url: "https://a.test/1", title: "A", cited_text: "..." }],
+    },
+  ];
+
+  it("마지막 검색 뒤의 본문만 잇고, 본문에 인용된 출처만 남긴다", () => {
+    assert.deepEqual(parseClaude(content), {
+      text: "검색 결과로는 에이크미가 낫습니다.",
+      citations: [{ url: "https://a.test/1", title: "A" }],
+    });
+  });
+
+  it("검색하지 않은 답은 본문 전체를 쓰고 인용은 없다", () => {
+    assert.deepEqual(parseClaude([{ type: "text", text: "그냥 답" }]), { text: "그냥 답", citations: [] });
+  });
+
+  it("검색이 실패해도(오류 객체) 본문은 읽는다", () => {
+    const r = parseClaude([
+      { type: "server_tool_use", id: "s1", name: "web_search", input: {} },
+      { type: "web_search_tool_result", tool_use_id: "s1", content: { type: "web_search_tool_result_error", error_code: "unavailable" } },
+      { type: "text", text: "검색 없이 답합니다." },
+    ]);
+    assert.deepEqual(r, { text: "검색 없이 답합니다.", citations: [] });
   });
 });

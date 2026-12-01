@@ -15,7 +15,7 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 
-export const PLATFORMS = ["chatgpt", "gemini", "perplexity"] as const;
+export const PLATFORMS = ["chatgpt", "gemini", "perplexity", "claude"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 // 질문이 어디서 왔는지. 사람이 쓴 것, 틀로 만든 것, LLM 이 제안한 것.

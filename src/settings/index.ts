@@ -10,6 +10,7 @@ export const API_KEY_ENV: Record<Platform, string> = {
   chatgpt: "OPENAI_API_KEY",
   gemini: "GEMINI_API_KEY",
   perplexity: "PERPLEXITY_API_KEY",
+  claude: "ANTHROPIC_API_KEY",
 };
 
 // 모델 기본값. 공식 문서 기준 가장 싼 축(2026-11-23 확인). 설정·환경 변수로 바꿀 수 있다.
@@ -18,12 +19,14 @@ export const DEFAULT_MODELS: Record<Platform, string> = {
   chatgpt: "gpt-6-luna",
   gemini: "gemini-3.5-flash-lite",
   perplexity: "fast",
+  claude: "claude-haiku-5-5",
 };
 
 export const MODEL_ENV: Record<Platform, string> = {
   chatgpt: "OPENAI_MODEL",
   gemini: "GEMINI_MODEL",
   perplexity: "PERPLEXITY_MODEL",
+  claude: "ANTHROPIC_MODEL",
 };
 
 // 프록시나 테스트용 가짜 서버로 돌릴 때만 바꾼다.
@@ -31,6 +34,7 @@ export const BASE_URL_ENV: Record<Platform, string> = {
   chatgpt: "OPENAI_BASE_URL",
   gemini: "GEMINI_BASE_URL",
   perplexity: "PERPLEXITY_BASE_URL",
+  claude: "ANTHROPIC_BASE_URL",
 };
 
 export type KeySource = "env" | "saved" | "gateway" | "none";
@@ -63,12 +67,20 @@ export function resolvePlatformAccess(
   platform: Platform,
   env: Env,
   savedKey: string | undefined,
-): { apiKey: string | undefined; baseUrl: string | undefined; source: KeySource } {
+): { apiKey: string | undefined; baseUrl: string | undefined; source: KeySource; authHeader?: string } {
   const ownBase = env[BASE_URL_ENV[platform]] || undefined;
   if (gatewayPlatforms(env).includes(platform)) {
     const token = env.AI_GATEWAY_TOKEN;
     if (!token) throw new Error("AI_GATEWAY_URL 을 쓰려면 AI_GATEWAY_TOKEN 도 넣어야 합니다.");
-    return { apiKey: token, baseUrl: ownBase ?? env.AI_GATEWAY_URL!.replace(/\/+$/, ""), source: "gateway" };
+    const header = env.AI_GATEWAY_TOKEN_HEADER?.trim().toLowerCase();
+    // HTTP 헤더 이름으로 쓸 수 있는 글자만 받는다(RFC 9110 token).
+    if (header && !/^[a-z0-9!#$%&'*+.^_`|~-]+$/.test(header)) throw new Error(`AI_GATEWAY_TOKEN_HEADER 가 헤더 이름이 아닙니다: ${header}`);
+    return {
+      apiKey: token,
+      baseUrl: ownBase ?? env.AI_GATEWAY_URL!.replace(/\/+$/, ""),
+      source: "gateway",
+      ...(header ? { authHeader: header } : {}),
+    };
   }
   const envKey = env[API_KEY_ENV[platform]];
   if (envKey) return { apiKey: envKey, baseUrl: ownBase, source: "env" };
@@ -100,7 +112,14 @@ function positiveInt(raw: string | undefined, fallback: number, name: string, al
   return n;
 }
 
-export type PlatformConfig = { platform: Platform; apiKey: string; model: string; baseUrl?: string };
+export type PlatformConfig = {
+  platform: Platform;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  /** 게이트웨이가 토큰을 받는 헤더 이름(AI_GATEWAY_TOKEN_HEADER). 없으면 플랫폼 기본 헤더 */
+  authHeader?: string;
+};
 
 export type RunConfig = {
   platforms: PlatformConfig[];
@@ -114,7 +133,7 @@ export async function loadRunConfig(env = process.env): Promise<RunConfig> {
   const platforms: PlatformConfig[] = [];
   const skipped: Platform[] = [];
   for (const platform of Object.keys(API_KEY_ENV) as Platform[]) {
-    const { apiKey, baseUrl } = resolvePlatformAccess(platform, env, rowValue(rows, `api_key.${platform}`));
+    const { apiKey, baseUrl, authHeader } = resolvePlatformAccess(platform, env, rowValue(rows, `api_key.${platform}`));
     if (!apiKey) {
       skipped.push(platform);
       continue;
@@ -124,6 +143,7 @@ export async function loadRunConfig(env = process.env): Promise<RunConfig> {
       apiKey,
       model: env[MODEL_ENV[platform]] || rowValue(rows, `model.${platform}`) || DEFAULT_MODELS[platform],
       baseUrl,
+      ...(authHeader ? { authHeader } : {}),
     });
   }
   const samples = positiveInt(env.SAMPLES_PER_PROMPT ?? rowValue(rows, "samples_per_prompt"), DEFAULT_SAMPLES, "samples_per_prompt");

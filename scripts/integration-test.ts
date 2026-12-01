@@ -32,9 +32,11 @@ const env = {
   OPENAI_API_KEY: "fake",
   GEMINI_API_KEY: "fake",
   PERPLEXITY_API_KEY: "fake",
+  ANTHROPIC_API_KEY: "fake",
   OPENAI_BASE_URL: AI,
   GEMINI_BASE_URL: AI,
   PERPLEXITY_BASE_URL: AI,
+  ANTHROPIC_BASE_URL: AI,
   SAMPLES_PER_PROMPT: "1",
   // 정기 실행은 끄고 이 테스트가 넣은 실행만 돌린다
   SCHEDULE_INTERVAL_HOURS: "0",
@@ -163,19 +165,19 @@ async function main() {
     const row = r.json.runs.find((x) => x.id === queued.json.id);
     return row && row.status !== "queued" && row.status !== "running" ? row : undefined;
   });
-  // 질문 2개 x 플랫폼 3곳 x 표본 1. FAIL 질문 3건이 실패해 partial 이어야 한다(실패를 숨기지 않는다).
+  // 질문 2개 x 플랫폼 4곳 x 표본 1. FAIL 질문 4건이 실패해 partial 이어야 한다(실패를 숨기지 않는다).
   assert.equal(done.status, "partial", `실행 상태: ${done.status} ${done.error ?? ""}`);
-  assert.equal(done.plannedCalls, 6);
-  assert.equal(done.doneCalls, 6);
-  console.log(`✓ 실행 ${done.id} partial (6건 중 3건 실패)`);
+  assert.equal(done.plannedCalls, 8);
+  assert.equal(done.doneCalls, 8);
+  console.log(`✓ 실행 ${done.id} partial (8건 중 4건 실패)`);
 
   const ov = await call<Overview>("GET", "/api/v1/overview", READ);
   assert.equal(ov.status, 200);
-  assert.deepEqual(ov.json.sample, { answers: 3, failed: 3 });
-  // 에이크미는 chatgpt(ACME·에이크미)와 perplexity 답에 나오고 gemini 답에는 없다.
-  assert.ok(close(ov.json.metrics.exposure, 2 / 3), `노출률 ${ov.json.metrics.exposure}`);
+  assert.deepEqual(ov.json.sample, { answers: 4, failed: 4 });
+  // 에이크미는 chatgpt(ACME·에이크미), perplexity, claude 답에 나오고 gemini 답에는 없다.
+  assert.ok(close(ov.json.metrics.exposure, 3 / 4), `노출률 ${ov.json.metrics.exposure}`);
   assert.ok(ov.json.metrics.ownCitationShare !== null && ov.json.metrics.ownCitationShare > 0);
-  assert.equal(ov.json.byPlatform.length, 3);
+  assert.equal(ov.json.byPlatform.length, 4);
   console.log("✓ /api/v1/overview");
 
   const cites = await call<CitationsReport>("GET", "/api/v1/citations", READ);

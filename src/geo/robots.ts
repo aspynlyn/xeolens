@@ -87,7 +87,7 @@ export function isAllowed(fetched: RobotsFetch, agent: string, pathAndQuery: str
  * - search: 답변에 인용할 검색 색인을 만든다. 막히면 인용될 수 없다.
  * - user: 사용자가 물었을 때 그 자리에서 페이지를 읽는다.
  * - training: 모델 학습용. 막는 것도 정당한 선택이라 판정하지 않고 보여만 준다.
- * 이름은 각 회사 공식 크롤러 문서 기준(2026-11-24 확인).
+ * 이름은 각 회사 공식 크롤러 문서 기준(2026-11-24 확인, Claude 는 2026-12-01 추가).
  */
 export const AI_CRAWLERS = [
   { agent: "OAI-SearchBot", platform: "chatgpt", role: "search" },
@@ -97,6 +97,9 @@ export const AI_CRAWLERS = [
   { agent: "Google-Extended", platform: "gemini", role: "training" },
   { agent: "PerplexityBot", platform: "perplexity", role: "search" },
   { agent: "Perplexity-User", platform: "perplexity", role: "user" },
+  { agent: "Claude-SearchBot", platform: "claude", role: "search" },
+  { agent: "Claude-User", platform: "claude", role: "user" },
+  { agent: "ClaudeBot", platform: "claude", role: "training" },
 ] as const;
 
 export type CrawlerRole = (typeof AI_CRAWLERS)[number]["role"];

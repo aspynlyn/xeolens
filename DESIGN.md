@@ -1,6 +1,6 @@
 # xeolens 설계 v1
 
-AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 인용하는지 정기적으로 재는 셀프호스팅 오픈소스 도구.
+AI 답변 엔진(ChatGPT·Gemini·Perplexity·Claude)이 우리 브랜드를 얼마나 언급하고, 어느 사이트를 인용하는지 정기적으로 재는 셀프호스팅 오픈소스 도구.
 
 - 상태: v1 기능 완료, 공개 준비 (2026-11-24)
 - 이름 `xeolens`: xEO(SEO·GEO·AEO 등 모든 *EO) + lens.
@@ -47,16 +47,19 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity)이 우리 브랜드를 얼마나 �
 | ChatGPT | `POST /v1/responses` + `{"type":"web_search"}` | `output[].content[].annotations` 의 `url_citation` | `gpt-6-luna` |
 | Gemini | `generateContent` + `{"google_search":{}}` | `groundingMetadata.groundingChunks[].web`. 주소가 리다이렉트 URL 이라 실제 URL 로 풀어서 저장(못 풀면 원래 주소 그대로) | `gemini-3.5-flash-lite` |
 | Perplexity | `POST /v1/agent` + `{"type":"web_search"}`, `effort` | 본문 표시 `[1]`·`[web:1]` 가 가리키는 `search_results`. 검색만 하고 인용 안 한 결과는 넣지 않는다 | effort `fast` |
+| Claude | `POST /v1/messages` + `{"type":"web_search_20250305","max_uses":5}`, effort `low`. `pause_turn` 이면 받은 내용을 돌려보내 최대 3번 이어 받는다. `refusal` 은 실패로 남긴다 | 마지막 검색 결과 뒤 `text` 블록의 `citations` 중 `web_search_result_location`. 검색 결과 목록만 있고 인용 안 한 곳은 넣지 않는다 | `claude-haiku-5-5` |
 
-- 필드와 모델은 2026-11-23 공식 문서로 확인했다. Perplexity 는 Sonar Chat Completions 지원이 2026-09-27 끝나 Agent API 로 바꿨다.
+- 필드와 모델은 2026-11-23 공식 문서로 확인했다(Claude 는 2026-12-01). Perplexity 는 Sonar Chat Completions 지원이 2026-09-27 끝나 Agent API 로 바꿨다.
+- Claude 웹 검색은 기본 도구(`web_search_20250305`)를 쓴다. 모든 모델·플랫폼에서 되고, 동적 필터링 판처럼 코드 실행을 거치지 않는다.
 - 모델은 환경 변수(`OPENAI_MODEL` 등) > 설정(`model.<플랫폼>`) > 기본값 순으로 정한다.
 - 일시 오류(429, 5xx, 네트워크)는 한 번 더 시도한다. 호출 하나의 제한 시간은 120초.
 - `*_BASE_URL` 로 주소를 바꿀 수 있다(프록시, 개발용 `scripts/fake-ai-server.ts`).
-- AI 게이트웨이: `AI_GATEWAY_URL` 을 주면 그 플랫폼들(`AI_GATEWAY_PLATFORMS`, 기본 셋 다)은 진짜 키 대신 `AI_GATEWAY_TOKEN` 을 보내고 게이트웨이 주소로 부른다. 키를 한곳(게이트웨이)에 모아 두고 여러 도구가 같이 쓰게 하려는 것이다.
+- AI 게이트웨이: `AI_GATEWAY_URL` 을 주면 그 플랫폼들(`AI_GATEWAY_PLATFORMS`, 기본 전부)은 진짜 키 대신 `AI_GATEWAY_TOKEN` 을 보내고 게이트웨이 주소로 부른다. 키를 한곳(게이트웨이)에 모아 두고 여러 도구가 같이 쓰게 하려는 것이다.
   - 저장된 키·`*_API_KEY` 는 쓰지 않는다. 진짜 키가 게이트웨이로 흘러가지 않게 한다.
   - 게이트웨이는 원래 API 를 그대로 넘겨야 한다. 응답 형식을 바꾸면 인용을 못 뽑는다.
   - 플랫폼별 `*_BASE_URL` 이 게이트웨이 주소보다 우선한다(게이트웨이가 경로를 나눌 때).
   - 토큰 없이 URL 만 주거나 모르는 플랫폼을 적으면 설정을 읽을 때 오류로 멈춘다.
+  - `AI_GATEWAY_TOKEN_HEADER` 를 주면 토큰을 플랫폼 기본 헤더 대신 그 헤더 하나로 보낸다(예: Bifrost 의 `x-bf-vk`). 헤더 이름에 쓸 수 없는 글자가 있으면 멈춘다.
   - 환경 변수로만 정한다. 화면은 켜짐 여부와 플랫폼별로 실제 부르는 주소만 보여준다. v1 화면에는 로그인이 없어서, 화면에서 주소를 바꿀 수 있으면 토큰과 질문을 아무 서버로나 보내게 만들 수 있다(2026-11-27 결정).
 
 - **근사치라는 점을 화면에 쓴다.** API 답변은 사람이 앱에서 받는 답변과 같지 않다. 이 도구가 재는 건 "같은 질문을 API로 했을 때의 노출"이다.
@@ -114,9 +117,9 @@ AI 크롤러(`src/geo/robots.ts`): 역할에 따라 무게가 다르다.
 
 | 역할 | 크롤러 | 막혔을 때 |
 |---|---|---|
-| search: 답변에 인용할 색인 | OAI-SearchBot, Googlebot, PerplexityBot | 실패 |
-| user: 물었을 때 그 자리에서 읽음 | ChatGPT-User, Perplexity-User | 경고 |
-| training: 모델 학습 | GPTBot, Google-Extended | 판정 없이 보여만 준다(막는 것도 정당한 선택) |
+| search: 답변에 인용할 색인 | OAI-SearchBot, Googlebot, PerplexityBot, Claude-SearchBot | 실패 |
+| user: 물었을 때 그 자리에서 읽음 | ChatGPT-User, Perplexity-User, Claude-User | 경고 |
+| training: 모델 학습 | GPTBot, Google-Extended, ClaudeBot | 판정 없이 보여만 준다(막는 것도 정당한 선택) |
 
 검사(`src/geo/checks.ts`). 결과는 pass·warn·fail·info.
 
@@ -240,7 +243,7 @@ audit_findings id, audit_id, page_id (사이트 단위면 null), host, check, re
 - 운영 DB 에 붙일 때: `DB_POOL_MAX` 로 연결 수를 줄이고, pgbouncer transaction 모드면 `DB_PGBOUNCER=true`(prepared statement 끔, 세션 잠금 대신 한 곳에서만 마이그레이션).
 - 포트는 `PORT`(호스트 쪽), 기본 3000. 컨테이너 안은 항상 3000.
 
-환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`(셋 다 선택, UI 로도 입력 가능), `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN`, `AI_GATEWAY_PLATFORMS`(게이트웨이를 쓸 때)
+환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY`(모두 선택, UI 로도 입력 가능), `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN`, `AI_GATEWAY_PLATFORMS`(게이트웨이를 쓸 때)
 
 - 개발 모드: `pnpm dev:direct`(플랫폼 키로 직접), `pnpm dev:gateway`(게이트웨이로). `scripts/dev.ts` 가 web·worker 를 함께 띄운다. `DATABASE_URL` 이 없으면 `compose.dev.yaml` 을 덧붙여 db 를 127.0.0.1 에만 열고 붙는다(기본 compose 는 db 포트를 열지 않는다).
 

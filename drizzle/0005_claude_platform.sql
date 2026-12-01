@@ -1,0 +1,2 @@
+ALTER TABLE "answers" DROP CONSTRAINT "answers_platform_check";--> statement-breakpoint
+ALTER TABLE "answers" ADD CONSTRAINT "answers_platform_check" CHECK (platform in ('chatgpt', 'gemini', 'perplexity', 'claude'));
