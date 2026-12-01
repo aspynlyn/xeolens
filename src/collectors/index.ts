@@ -140,8 +140,43 @@ export function parsePerplexity(json: unknown): { text: string; citations: Colle
   return { text, citations };
 }
 
+/**
+ * Sonar 채팅 응답(/chat/completions). 본문 표시 [n] 이 search_results 의 n 번째(없으면 citations 의 n 번째)를 가리킨다.
+ * 본문에 표시된 것만 인용으로 남긴다(검색만 하고 인용하지 않은 결과는 넣지 않는다, Agent API 와 같은 기준).
+ */
+export function parsePerplexityChat(json: unknown): { text: string; citations: CollectedCitation[] } {
+  const choice = isObj(json) ? arr(json.choices)[0] : undefined;
+  const message = isObj(choice) ? choice.message : undefined;
+  const text = isObj(message) && typeof message.content === "string" ? message.content : "";
+  const results = arr(isObj(json) ? json.search_results : undefined);
+  const urls = arr(isObj(json) ? json.citations : undefined);
+  const citations: CollectedCitation[] = [];
+  const seen = new Set<number>();
+  for (const m of text.matchAll(/\[(\d+)\]/g)) {
+    const n = Number(m[1]);
+    if (seen.has(n)) continue;
+    const r = results[n - 1];
+    const url = isObj(r) ? str(r.url) : str(urls[n - 1]);
+    if (!url) continue;
+    seen.add(n);
+    citations.push({ url, title: isObj(r) ? str(r.title) : null });
+  }
+  return { text, citations };
+}
+
 const perplexity: Collector = async (cfg, prompt, signal) => {
   const base = cfg.baseUrl ?? "https://api.perplexity.ai";
+  if (cfg.perplexityApi === "chat") {
+    const raw = await postJson(
+      `${base}/chat/completions`,
+      authHeaders(cfg, { authorization: `Bearer ${cfg.apiKey}` }),
+      { model: cfg.model, messages: [{ role: "user", content: prompt }] },
+      signal,
+    );
+    const parsed = parsePerplexityChat(raw);
+    if (!parsed.text) throw new CollectError("응답에 답변 텍스트가 없습니다.", false, raw);
+    return { ...parsed, raw };
+  }
   const raw = await postJson(
     `${base}/v1/agent`,
     authHeaders(cfg, { authorization: `Bearer ${cfg.apiKey}` }),

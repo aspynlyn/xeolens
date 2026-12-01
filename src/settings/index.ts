@@ -22,6 +22,22 @@ export const DEFAULT_MODELS: Record<Platform, string> = {
   claude: "claude-haiku-5-5",
 };
 
+/**
+ * Perplexity 호출 방식. agent(기본): Agent API(/v1/agent, effort 값). chat: Sonar 채팅(/chat/completions, 모델 이름).
+ * 채팅만 받는 게이트웨이(예: Bifrost)를 거칠 때 chat 을 쓴다.
+ */
+export type PerplexityApi = "agent" | "chat";
+export function perplexityApi(env: Env = process.env): PerplexityApi {
+  const v = env.PERPLEXITY_API?.trim() || "agent";
+  if (v !== "agent" && v !== "chat") throw new Error(`PERPLEXITY_API 는 agent 또는 chat 입니다: ${v}`);
+  return v;
+}
+
+/** 기본 모델. Perplexity 채팅 방식은 effort 가 아니라 모델 이름(sonar)을 쓴다 */
+export function defaultModel(platform: Platform, env: Env = process.env): string {
+  return platform === "perplexity" && perplexityApi(env) === "chat" ? "sonar" : DEFAULT_MODELS[platform];
+}
+
 export const MODEL_ENV: Record<Platform, string> = {
   chatgpt: "OPENAI_MODEL",
   gemini: "GEMINI_MODEL",
@@ -119,6 +135,8 @@ export type PlatformConfig = {
   baseUrl?: string;
   /** 게이트웨이가 토큰을 받는 헤더 이름(AI_GATEWAY_TOKEN_HEADER). 없으면 플랫폼 기본 헤더 */
   authHeader?: string;
+  /** Perplexity 만: 호출 방식(PERPLEXITY_API) */
+  perplexityApi?: PerplexityApi;
 };
 
 export type RunConfig = {
@@ -141,9 +159,10 @@ export async function loadRunConfig(env = process.env): Promise<RunConfig> {
     platforms.push({
       platform,
       apiKey,
-      model: env[MODEL_ENV[platform]] || rowValue(rows, `model.${platform}`) || DEFAULT_MODELS[platform],
+      model: env[MODEL_ENV[platform]] || rowValue(rows, `model.${platform}`) || defaultModel(platform, env),
       baseUrl,
       ...(authHeader ? { authHeader } : {}),
+      ...(platform === "perplexity" ? { perplexityApi: perplexityApi(env) } : {}),
     });
   }
   const samples = positiveInt(env.SAMPLES_PER_PROMPT ?? rowValue(rows, "samples_per_prompt"), DEFAULT_SAMPLES, "samples_per_prompt");
@@ -226,7 +245,7 @@ export async function loadSettingsView(env = process.env): Promise<SettingsView>
     return {
       platform,
       keySource,
-      model: envModel || savedModel || DEFAULT_MODELS[platform],
+      model: envModel || savedModel || defaultModel(platform, env),
       modelSource: envModel ? ("env" as const) : savedModel ? ("saved" as const) : ("default" as const),
     };
   });

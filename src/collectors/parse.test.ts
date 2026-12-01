@@ -1,7 +1,7 @@
 // 응답 파싱 테스트. 모양은 각 공식 문서의 응답 형식을 따르고, 내용은 지어낸 값이다.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseClaude, parseGemini, parseOpenAI, parsePerplexity } from "./index";
+import { parseClaude, parseGemini, parseOpenAI, parsePerplexity, parsePerplexityChat } from "./index";
 import { authHeaders, dedupeCitations } from "./types";
 
 describe("parseOpenAI", () => {
@@ -153,5 +153,29 @@ describe("parseClaude", () => {
       { type: "text", text: "검색 없이 답합니다." },
     ]);
     assert.deepEqual(r, { text: "검색 없이 답합니다.", citations: [] });
+  });
+});
+
+describe("parsePerplexityChat", () => {
+  it("본문 [n] 이 가리키는 search_results 만 순서대로 남긴다", () => {
+    const r = parsePerplexityChat({
+      choices: [{ message: { role: "assistant", content: "에이크미가 낫습니다[2]. 볼트폰도 있습니다[1][2]." } }],
+      search_results: [
+        { title: "볼트폰", url: "https://bolt.test/a" },
+        { title: "에이크미", url: "https://acme.test/b" },
+        { title: "안 씀", url: "https://unused.test/" },
+      ],
+      citations: ["https://bolt.test/a", "https://acme.test/b", "https://unused.test/"],
+    });
+    assert.equal(r.text, "에이크미가 낫습니다[2]. 볼트폰도 있습니다[1][2].");
+    assert.deepEqual(r.citations, [
+      { url: "https://acme.test/b", title: "에이크미" },
+      { url: "https://bolt.test/a", title: "볼트폰" },
+    ]);
+  });
+
+  it("search_results 가 없으면 citations 주소를 쓰고, 범위 밖 번호는 버린다", () => {
+    const r = parsePerplexityChat({ choices: [{ message: { content: "답[1][9]" } }], citations: ["https://a.test/"] });
+    assert.deepEqual(r.citations, [{ url: "https://a.test/", title: null }]);
   });
 });

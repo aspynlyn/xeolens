@@ -1,5 +1,5 @@
 // 질문 후보를 LLM 으로 만든다. 웹 검색은 쓰지 않는다(설정 단계 한 번, 비용 최소).
-import { ANTHROPIC_VERSION, parseClaude, parseGemini, parseOpenAI, parsePerplexity } from "../collectors";
+import { ANTHROPIC_VERSION, parseClaude, parseGemini, parseOpenAI, parsePerplexity, parsePerplexityChat } from "../collectors";
 import { authHeaders, CollectError, isObj, postJson, redact } from "../collectors/types";
 import type { PlatformConfig } from "../settings";
 import { CANDIDATE_KINDS, type Candidate, type CandidateKind, type SuggestInput } from "./types";
@@ -78,6 +78,12 @@ async function askText(cfg: PlatformConfig, prompt: string, signal: AbortSignal)
         ),
       ).text;
     case "perplexity":
+      if (cfg.perplexityApi === "chat") {
+        const base = cfg.baseUrl ?? "https://api.perplexity.ai";
+        return parsePerplexityChat(
+          await postJson(`${base}/chat/completions`, auth, { model: cfg.model, messages: [{ role: "user", content: prompt }] }, signal),
+        ).text;
+      }
       return parsePerplexity(
         await postJson(`${cfg.baseUrl ?? "https://api.perplexity.ai"}/v1/agent`, auth, { effort: cfg.model, input: prompt }, signal),
       ).text;

@@ -157,6 +157,7 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 | `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN` | AI 게이트웨이를 거쳐 부를 때. 아래 "AI 게이트웨이" 참고 |
 | `AI_GATEWAY_PLATFORMS` | 게이트웨이로 보낼 플랫폼(`chatgpt,gemini,perplexity,claude` 중). 비우면 전부 |
 | `AI_GATEWAY_TOKEN_HEADER` | 게이트웨이 토큰을 실을 헤더 이름(예: `x-bf-vk`). 비우면 플랫폼 기본 헤더 |
+| `PERPLEXITY_API` | Perplexity 호출 방식. `agent`(기본, Agent API) 또는 `chat`(Sonar 채팅, 기본 모델 `sonar`). 채팅만 받는 게이트웨이를 거칠 때 `chat` |
 | `AUDIT_MAX_PAGES` | GEO 진단 한 번에 읽을 최대 페이지 수. 기본 50 |
 | `AUDIT_DELAY_MS` | GEO 진단에서 요청 사이 간격(ms). 기본 500 |
 | `AUDIT_START_URLS` | GEO 진단 시작 주소(쉼표로 여럿). 첫 페이지가 루트가 아닐 때. 자사 도메인이어야 한다 |
@@ -198,7 +199,7 @@ AI_GATEWAY_TOKEN=...            # 게이트웨이가 받는 토큰
 
 - 게이트웨이가 토큰을 다른 헤더로 받으면 `AI_GATEWAY_TOKEN_HEADER` 로 헤더 이름을 준다. 그러면 위 기본 헤더 대신 그 헤더 하나로 토큰을 보낸다.
 - 게이트웨이가 플랫폼마다 경로를 나눠 받으면 `OPENAI_BASE_URL` 처럼 플랫폼별 주소를 같이 준다(`ANTHROPIC_BASE_URL` 포함). 그쪽이 우선한다.
-- 예: Bifrost 는 `AI_GATEWAY_TOKEN_HEADER=x-bf-vk`, `OPENAI_BASE_URL={URL}/openai`, `GEMINI_BASE_URL={URL}/genai`, `ANTHROPIC_BASE_URL={URL}/anthropic` 로 원래 API 모양 그대로 넘긴다.
+- 예: Bifrost 는 `AI_GATEWAY_TOKEN_HEADER=x-bf-vk`, `OPENAI_BASE_URL={URL}/openai`, `GEMINI_BASE_URL={URL}/genai`, `ANTHROPIC_BASE_URL={URL}/anthropic` 로 원래 API 모양 그대로 넘긴다. Perplexity Agent API 는 받지 않으므로 `PERPLEXITY_API=chat`, `PERPLEXITY_BASE_URL={URL}/v1`, `PERPLEXITY_MODEL=perplexity/sonar` 로 채팅 방식을 쓴다(그때 부르는 곳은 `{PERPLEXITY_BASE_URL}/chat/completions`).
 - 설정은 환경 변수로만 한다. 설정 화면에는 켜짐 여부와 플랫폼별로 실제 부르는 주소만 보이고, 키 출처가 "AI 게이트웨이"로 바뀌며 그 플랫폼의 키 칸은 막힌다.
 
 ### 운영 DB 에 붙일 때

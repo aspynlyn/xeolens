@@ -50,6 +50,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity·Claude)이 우리 브랜드를 얼
 | Claude | `POST /v1/messages` + `{"type":"web_search_20250305","max_uses":5}`, effort `low`. `pause_turn` 이면 받은 내용을 돌려보내 최대 3번 이어 받는다. `refusal` 은 실패로 남긴다 | 마지막 검색 결과 뒤 `text` 블록의 `citations` 중 `web_search_result_location`. 검색 결과 목록만 있고 인용 안 한 곳은 넣지 않는다 | `claude-haiku-5-5` |
 
 - 필드와 모델은 2026-11-23 공식 문서로 확인했다(Claude 는 2026-12-01). Perplexity 는 Sonar Chat Completions 지원이 2026-09-27 끝나 Agent API 로 바꿨다.
+- Perplexity 는 `PERPLEXITY_API=chat` 이면 Sonar 채팅(`POST /chat/completions`, 기본 모델 `sonar`)으로 묻는다. 채팅만 받는 게이트웨이(Bifrost)를 거칠 때 쓴다. 인용은 본문 `[n]` 이 가리키는 `search_results` 의 n 번째(없으면 `citations` 의 n 번째)만 남긴다. Agent API 와 같은 기준이다. 2026-12-01 라우터로 확인했고, 채팅 방식 지원이 끝났다던 앞의 메모와 달리 지금도 출처까지 온다.
 - Claude 웹 검색은 기본 도구(`web_search_20250305`)를 쓴다. 모든 모델·플랫폼에서 되고, 동적 필터링 판처럼 코드 실행을 거치지 않는다.
 - 모델은 환경 변수(`OPENAI_MODEL` 등) > 설정(`model.<플랫폼>`) > 기본값 순으로 정한다.
 - 일시 오류(429, 5xx, 네트워크)는 한 번 더 시도한다. 호출 하나의 제한 시간은 120초.

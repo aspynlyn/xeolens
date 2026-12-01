@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { brands, DOMAIN_TYPES, domainLabels, prompts } from "@/db/schema";
-import { loadSettingsView } from "@/settings";
+import { loadSettingsView, perplexityApi } from "@/settings";
 import {
   deleteApiKey,
   deleteDomainLabel,
@@ -62,7 +62,7 @@ export default async function SetupPage() {
                 />
               </label>
               <label>
-                {p.platform === "perplexity" ? "effort" : "모델"} ({MODEL_SOURCE[p.modelSource]})
+                {p.platform === "perplexity" && perplexityApi() === "agent" ? "effort" : "모델"} ({MODEL_SOURCE[p.modelSource]})
                 <input name="model" defaultValue={p.modelSource === "saved" ? p.model : ""} placeholder={p.model} />
               </label>
               <button type="submit">저장</button>

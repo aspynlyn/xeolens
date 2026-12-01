@@ -51,3 +51,12 @@ test("AI_GATEWAY_TOKEN_HEADER 를 주면 토큰을 그 헤더 하나로 보낸�
   assert.equal(resolvePlatformAccess("gemini", partial, undefined).authHeader, undefined);
   assert.throws(() => resolvePlatformAccess("chatgpt", { ...env, AI_GATEWAY_TOKEN_HEADER: "bad header" }, undefined), /헤더 이름/);
 });
+
+test("PERPLEXITY_API: 기본은 agent, chat 이면 기본 모델이 sonar, 그 밖의 값은 멈춘다", async () => {
+  const { defaultModel, perplexityApi } = await import("./index");
+  assert.equal(perplexityApi({}), "agent");
+  assert.equal(defaultModel("perplexity", {}), "fast");
+  assert.equal(defaultModel("perplexity", { PERPLEXITY_API: "chat" }), "sonar");
+  assert.equal(defaultModel("chatgpt", { PERPLEXITY_API: "chat" }), "gpt-6-luna");
+  assert.throws(() => perplexityApi({ PERPLEXITY_API: "sonar" }), /agent 또는 chat/);
+});
