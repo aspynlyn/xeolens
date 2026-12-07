@@ -96,6 +96,8 @@ createServer((req, res) => {
     if (url.endsWith("/v1/responses")) return send(200, openai(prompt));
     if (url.includes(":generateContent")) return send(200, gemini(prompt));
     if (url.endsWith("/v1/agent")) return send(200, perplexity(prompt));
+    // 수집용(검색 도구 있음) Claude 요청은 검색을 강제해야 인용이 나온다. 빠지면 통합 테스트가 깨지게 한다.
+    if (url.endsWith("/v1/messages") && json.tools && !json.tool_choice) return send(400, { error: { message: "tool_choice 없음" } });
     if (url.endsWith("/v1/messages")) return send(200, claude(prompt));
     send(404, { error: "unknown path" });
   });

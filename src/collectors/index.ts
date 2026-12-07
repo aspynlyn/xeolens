@@ -235,6 +235,9 @@ const claude: Collector = async (cfg, prompt, signal) => {
         output_config: { effort: "low" },
         messages,
         tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }],
+        // 자동에 맡기면 effort low 의 Haiku 가 검색 없이 답해 인용이 비므로(2026-12-07 확인) 첫 요청은 검색을 한 번 시킨다.
+        // 이어 받기(pause_turn)에서는 강제하지 않는다. 같은 검색을 되풀이하지 않게.
+        ...(i === 0 ? { tool_choice: { type: "tool", name: "web_search" } } : {}),
       },
       signal,
     );
