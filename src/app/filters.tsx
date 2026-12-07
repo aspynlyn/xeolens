@@ -17,30 +17,54 @@ export async function readFilter(sp: SearchParams): Promise<{ filter: Filter; er
   }
 }
 
+const PRESETS = [7, 30, 90] as const;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** 검색표 모양의 필터: 왼쪽 이름 칸 + 입력. 기간은 오늘까지 N일 바로가기를 둔다 */
 export function FilterBar({ filter, error }: { filter: Filter; error: string | null }) {
+  const from = toDay(filter.from);
+  const to = toDay(new Date(filter.to.getTime() - 1));
+  const today = new Date();
+  const preset = (n: number) => {
+    const q = new URLSearchParams({ from: toDay(new Date(today.getTime() - (n - 1) * DAY)), to: toDay(today) });
+    if (filter.platform) q.set("platform", filter.platform);
+    return q;
+  };
   return (
     <form className="filters" method="get">
-      <label>
-        시작
-        <input type="date" name="from" defaultValue={toDay(filter.from)} />
-      </label>
-      <label>
-        끝
-        <input type="date" name="to" defaultValue={toDay(new Date(filter.to.getTime() - 1))} />
-      </label>
-      <label>
-        플랫폼
-        <select name="platform" defaultValue={filter.platform ?? ""}>
-          <option value="">통합</option>
-          {PLATFORMS.map((p) => (
-            <option key={p} value={p}>
-              {PLATFORM_LABEL[p]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit">적용</button>
-      {error && <span className="note err">{error}</span>}
+      <div className="f-row">
+        <span className="f-name">기간</span>
+        <div className="f-body">
+          <input type="date" name="from" defaultValue={from} aria-label="시작" />
+          <span className="muted">~</span>
+          <input type="date" name="to" defaultValue={to} aria-label="끝" />
+          <span className="presets">
+            {PRESETS.map((n) => {
+              const q = preset(n);
+              return (
+                <a key={n} href={`?${q}`} aria-current={q.get("from") === from && q.get("to") === to ? "true" : undefined}>
+                  {n}일
+                </a>
+              );
+            })}
+          </span>
+        </div>
+      </div>
+      <div className="f-row">
+        <span className="f-name">플랫폼</span>
+        <div className="f-body">
+          <select name="platform" defaultValue={filter.platform ?? ""} aria-label="플랫폼">
+            <option value="">통합</option>
+            {PLATFORMS.map((p) => (
+              <option key={p} value={p}>
+                {PLATFORM_LABEL[p]}
+              </option>
+            ))}
+          </select>
+          <button type="submit">적용</button>
+          {error && <span className="note err">{error}</span>}
+        </div>
+      </div>
     </form>
   );
 }

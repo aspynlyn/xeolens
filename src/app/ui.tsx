@@ -48,6 +48,24 @@ export function NavLinks({ groups }: { groups: readonly { label: string; screens
   );
 }
 
+/** 머리줄 오른쪽 경로: 묶음 › 화면. 개요(/)는 묶음 없이 화면 이름만 */
+export function Crumbs({ groups }: { groups: readonly { label: string; screens: readonly NavScreen[] }[] }) {
+  const path = usePathname();
+  const under = (h: string) => path === h || path.startsWith(`${h}/`);
+  for (const g of groups) {
+    for (const s of g.screens) {
+      const extra = s.also?.find(under);
+      if (s.href === "/" ? path !== "/" : !under(s.href) && !extra) continue;
+      return (
+        <nav className="crumbs" aria-label="현재 위치">
+          {g.label} <span aria-hidden>›</span> {extra ? <Link href={s.href}>{s.label}</Link> : <span aria-current="page">{s.label}</span>}
+        </nav>
+      );
+    }
+  }
+  return null;
+}
+
 const THEME_KEY = "xeolens-theme";
 const THEMES = [
   { value: "auto", label: "자동" },
@@ -56,8 +74,36 @@ const THEMES = [
 ] as const;
 type Theme = (typeof THEMES)[number]["value"];
 
-// 페이지가 그려지기 전에 저장된 테마를 붙인다(깜빡임 방지). layout 의 <head> 에 넣는다.
-export const THEME_INIT = `try{var t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+const SIDE_KEY = "xeolens-side";
+
+// 페이지가 그려지기 전에 저장된 테마와 사이드바 접힘을 붙인다(깜빡임 방지). layout 의 <head> 에 넣는다.
+export const THEME_INIT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark")d.dataset.theme=t;if(localStorage.getItem("${SIDE_KEY}")==="closed")d.dataset.side="closed"}catch(e){}`;
+
+/** 넓은 화면에서 사이드바를 접고 편다. 고른 상태는 이 브라우저에만 남는다 */
+export function SideToggle() {
+  const [closed, setClosed] = useState(false);
+  useEffect(() => setClosed(document.documentElement.dataset.side === "closed"), []);
+  const toggle = () => {
+    const next = !closed;
+    setClosed(next);
+    if (next) document.documentElement.dataset.side = "closed";
+    else delete document.documentElement.dataset.side;
+    try {
+      if (next) localStorage.setItem(SIDE_KEY, "closed");
+      else localStorage.removeItem(SIDE_KEY);
+    } catch {
+      // 저장이 막힌 브라우저면 이번 화면에만 적용된다
+    }
+  };
+  return (
+    <button type="button" className="side-toggle" aria-expanded={!closed} aria-controls="side-body" aria-label={closed ? "메뉴 펴기" : "메뉴 접기"} onClick={toggle}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="2.5" y="3" width="13" height="12" rx="2" />
+        <path d="M7 3v12" />
+      </svg>
+    </button>
+  );
+}
 
 /** 자동(기기 설정)·라이트·다크. 고른 값은 이 브라우저에만 남는다. */
 export function ThemeSwitch() {
