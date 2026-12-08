@@ -3,8 +3,11 @@
 import type { Platform } from "../db/schema";
 import { getDb } from "../db/client";
 import { previousPeriod, toDay, type Filter } from "./filter";
+import { exposureChanges, ratio, toBrandRows, urlShifts, type BrandCell, type ExposureCount, type UrlCount } from "./compare";
+import { isLowSample } from "./sample";
 import type {
   AnswerDetail,
+  BrandRow,
   CitationsReport,
   Metrics,
   Overview,
@@ -55,8 +58,6 @@ const AGG_COLUMNS = `
   coalesce(sum(citations) filter (where ok), 0)::int as citations,
   coalesce(sum(own_citations) filter (where ok), 0)::int as own_citations`;
 
-const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
-
 function toMetrics(r: Agg): Metrics {
   return {
     exposure: ratio(r.exposed, r.answers),
@@ -66,7 +67,7 @@ function toMetrics(r: Agg): Metrics {
   };
 }
 
-const toSample = (r: Agg): Sample => ({ answers: r.answers, failed: r.failed });
+const toSample = (r: Agg): Sample => ({ answers: r.answers, failed: r.failed, lowSample: isLowSample(r.answers) });
 
 const EMPTY: Agg = {
   answers: 0,
@@ -79,6 +80,32 @@ const EMPTY: Agg = {
   own_citations: 0,
 };
 
+/** 켜진 브랜드 x 플랫폼별 언급. 한 답변에서 브랜드 언급은 한 줄이다(mentions 의 키). */
+function brandCells(f: Filter) {
+  const { sql } = getDb();
+  return sql<BrandCell[]>`
+    select b.id, b.name, b.is_own, m.platform, count(m.answer_id)::int as mentions, coalesce(sum(m.rank), 0)::float8 as rank_sum
+    from brands b left join v_mentions m on m.brand_id = b.id and ${where(sql, f, "m")}
+    where b.active group by b.id, b.name, b.is_own, m.platform`;
+}
+
+function platformAgg(f: Filter) {
+  const { sql } = getDb();
+  return sql<(Agg & { platform: Platform })[]>`
+    select platform, ${sql.unsafe(AGG_COLUMNS)} from v_answer_flags
+    where ${where(sql, f)} group by platform order by platform`;
+}
+
+/** 질문별 우리 브랜드 노출(기간 비교용). 답변이 있는 질문만 온다. */
+function promptExposure(f: Filter) {
+  const { sql } = getDb();
+  return sql<ExposureCount[]>`
+    select p.id::text as id, p.text as label, count(*) filter (where v.ok)::int as answers,
+      count(*) filter (where v.ok and v.own_mentioned)::int as exposed
+    from v_answer_flags v join prompts p on p.id = v.prompt_id
+    where ${where(sql, f, "v")} group by p.id, p.text`;
+}
+
 async function aggregate(f: Filter): Promise<Agg> {
   const { sql } = getDb();
   const [row] = await sql<Agg[]>`select ${sql.unsafe(AGG_COLUMNS)} from v_answer_flags where ${where(sql, f)}`;
@@ -88,12 +115,11 @@ async function aggregate(f: Filter): Promise<Agg> {
 export async function getOverview(f: Filter): Promise<Overview> {
   const { sql } = getDb();
   const prev = previousPeriod(f);
-  const [cur, before, platforms, trend] = await Promise.all([
+  const [cur, before, platforms, prevPlatforms, trend, brandNow, brandBefore, promptsNow, promptsBefore] = await Promise.all([
     aggregate(f),
     aggregate(prev),
-    sql<(Agg & { platform: Platform })[]>`
-      select platform, ${sql.unsafe(AGG_COLUMNS)} from v_answer_flags
-      where ${where(sql, f)} group by platform order by platform`,
+    platformAgg(f),
+    platformAgg(prev),
     sql<{ week_start: Date | string; answers: number; exposed: number }[]>`
       select date_trunc('week', created_at) as week_start,
         count(*) filter (where ok)::int as answers,
@@ -101,7 +127,17 @@ export async function getOverview(f: Filter): Promise<Overview> {
       from v_answer_flags
       where ${where(sql, { ...f, from: new Date(Math.min(f.from.getTime(), f.to.getTime() - 84 * 86_400_000)) })}
       group by 1 order by 1`,
+    brandCells(f),
+    brandCells(prev),
+    promptExposure(f),
+    promptExposure(prev),
   ]);
+  const brands = toBrandRows(brandNow, { answers: cur.answers, allMentions: cur.all_mentions }, platforms);
+  const brandsBefore = toBrandRows(brandBefore, { answers: before.answers, allMentions: before.all_mentions }, []);
+  const platformCount = (rows: (Agg & { platform: Platform })[]): ExposureCount[] =>
+    rows.map((r) => ({ id: r.platform, label: r.platform, answers: r.answers, exposed: r.exposed }));
+  const brandCount = (rows: BrandRow[], answers: number): ExposureCount[] =>
+    rows.map((b) => ({ id: String(b.id), label: b.name, answers, exposed: b.mentions }));
   return {
     period: periodOf(f),
     sample: toSample(cur),
@@ -109,6 +145,12 @@ export async function getOverview(f: Filter): Promise<Overview> {
     previous: { period: periodOf(prev), sample: toSample(before), metrics: toMetrics(before) },
     byPlatform: platforms.map((p) => ({ platform: p.platform, sample: toSample(p), metrics: toMetrics(p) })),
     trend: trend.map((t) => ({ weekStart: toDay(asDate(t.week_start)), answers: t.answers, exposure: ratio(t.exposed, t.answers) })),
+    brands,
+    changes: {
+      prompts: exposureChanges(promptsNow, promptsBefore),
+      platforms: exposureChanges(platformCount(platforms), platformCount(prevPlatforms)),
+      brands: exposureChanges(brandCount(brands, cur.answers), brandCount(brandsBefore, before.answers)),
+    },
   };
 }
 
@@ -200,9 +242,18 @@ export async function getPromptDetail(id: number, f: Filter): Promise<PromptDeta
   };
 }
 
+/** URL 별 인용 수. 도메인이 같으면 유형도 같으므로 함께 묶는다. */
+function urlCounts(f: Filter) {
+  const { sql } = getDb();
+  return sql<UrlCount[]>`
+    select url, domain, domain_type as type, count(*)::int as citations
+    from v_citations where ${where(sql, f)} group by url, domain, domain_type`;
+}
+
 export async function getCitationsReport(f: Filter): Promise<CitationsReport> {
   const { sql } = getDb();
-  const [domains, compOnly] = await Promise.all([
+  const prev = previousPeriod(f);
+  const [domains, compOnly, urlsNow, urlsBefore] = await Promise.all([
     sql<{ domain: string; domain_type: string; brand_id: number | null; citations: number; answers: number }[]>`
       select domain, domain_type, brand_id, count(*)::int as citations, count(distinct answer_id)::int as answers
       from v_citations where ${where(sql, f)}
@@ -214,6 +265,8 @@ export async function getCitationsReport(f: Filter): Promise<CitationsReport> {
       group by p.id, p.text
       having sum(v.competitor_citations) > 0 and sum(v.own_citations) = 0
       order by competitor_citations desc, p.id`,
+    urlCounts(f),
+    urlCounts(prev),
   ]);
   const total = domains.reduce((s, d) => s + d.citations, 0);
   const byTypeMap = new Map<string, number>();
@@ -232,6 +285,7 @@ export async function getCitationsReport(f: Filter): Promise<CitationsReport> {
       .sort((a, b) => b[1] - a[1])
       .map(([type, citations]) => ({ type, citations, share: total ? citations / total : 0 })),
     competitorOnlyPrompts: compOnly.map((c) => ({ id: c.id, text: c.text, competitorCitations: c.competitor_citations })),
+    urlShifts: { previousPeriod: periodOf(prev), ...urlShifts(urlsNow, urlsBefore) },
   };
 }
 

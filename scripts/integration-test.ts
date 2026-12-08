@@ -173,17 +173,24 @@ async function main() {
 
   const ov = await call<Overview>("GET", "/api/v1/overview", READ);
   assert.equal(ov.status, 200);
-  assert.deepEqual(ov.json.sample, { answers: 4, failed: 4 });
+  assert.deepEqual(ov.json.sample, { answers: 4, failed: 4, lowSample: true });
   // 에이크미는 chatgpt(ACME·에이크미), perplexity, claude 답에 나오고 gemini 답에는 없다.
   assert.ok(close(ov.json.metrics.exposure, 3 / 4), `노출률 ${ov.json.metrics.exposure}`);
   assert.ok(ov.json.metrics.ownCitationShare !== null && ov.json.metrics.ownCitationShare > 0);
   assert.equal(ov.json.byPlatform.length, 4);
+  const acme = ov.json.brands.find((b) => b.isOwn);
+  assert.ok(acme && close(acme.exposure, 3 / 4), `브랜드 순위의 자사 노출률 ${acme?.exposure}`);
+  assert.equal(acme.byPlatform.length, 4);
+  // 직전 기간에는 답변이 없어 비교할 수 없다(null, 0 이 아니다).
+  assert.equal(ov.json.changes.platforms.length, 4);
+  assert.ok(ov.json.changes.platforms.every((c) => c.previousExposure === null && c.delta === null && c.lowSample));
   console.log("✓ /api/v1/overview");
 
   const cites = await call<CitationsReport>("GET", "/api/v1/citations", READ);
   assert.equal(cites.status, 200);
   const domains = cites.json.domains.map((d) => d.domain);
   assert.ok(domains.includes("acme.test") && domains.includes("bolt.test"), `인용 도메인: ${domains.join(", ")}`);
+  assert.ok(cites.json.urlShifts.total > 0 && cites.json.urlShifts.rows.every((x) => x.previousCitations === 0), "직전 기간이 비어 모든 URL 이 처음 인용");
   console.log("✓ /api/v1/citations");
 
   // GEO 진단: 가짜 자사 사이트를 자사 도메인에 넣고 진단을 돌린다.

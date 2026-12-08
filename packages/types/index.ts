@@ -12,6 +12,8 @@ export type Sample = {
   answers: number;
   /** 호출이 실패한 답변 수. 0 보다 크면 그 기간 값은 불완전하다 */
   failed: number;
+  /** answers 가 기준(30) 미만이라 값이 크게 흔들릴 수 있다. DESIGN.md 5절 */
+  lowSample: boolean;
 };
 
 export type Metrics = {
@@ -33,6 +35,41 @@ export type Overview = {
   byPlatform: { platform: Platform; sample: Sample; metrics: Metrics }[];
   /** 날짜별(주 시작일) 노출률 추이 */
   trend: { weekStart: string; answers: number; exposure: number | null }[];
+  /** 추적 중인 브랜드(자사·경쟁사)별 값. 노출률 높은 순 */
+  brands: BrandRow[];
+  /** 직전 같은 길이 기간 대비 노출률 변화. 변화 폭(절댓값)이 큰 순, 비교할 수 없는 줄은 뒤 */
+  changes: { prompts: ExposureChange[]; platforms: ExposureChange[]; brands: ExposureChange[] };
+};
+
+/** 기간 비교 한 줄. 노출률은 질문·플랫폼 줄이면 우리 브랜드, 브랜드 줄이면 그 브랜드 기준 */
+export type ExposureChange = {
+  /** 질문 id, 플랫폼 이름, 브랜드 id 를 문자열로 */
+  id: string;
+  label: string;
+  exposure: number | null;
+  previousExposure: number | null;
+  /** exposure - previousExposure. 한쪽이 null 이면 null */
+  delta: number | null;
+  answers: number;
+  previousAnswers: number;
+  /** 두 기간 중 하나라도 표본이 기준 미만 */
+  lowSample: boolean;
+};
+
+export type BrandRow = {
+  id: number;
+  name: string;
+  isOwn: boolean;
+  /** 그 브랜드가 언급된 답변 수(한 답변에서 브랜드는 한 번만 센다) */
+  mentions: number;
+  /** 그 브랜드가 언급된 답변 / 성공 답변 */
+  exposure: number | null;
+  /** 그 브랜드 언급 수 / 추적 중인 모든 브랜드 언급 수 */
+  mentionShare: number | null;
+  /** 그 브랜드가 언급된 답변에서의 순위 평균 */
+  avgRank: number | null;
+  /** 이 기간에 답변이 있는 플랫폼마다. answers 는 그 플랫폼 성공 답변 수 */
+  byPlatform: { platform: Platform; answers: number; exposure: number | null }[];
 };
 
 export type PromptRow = {
@@ -68,9 +105,14 @@ export type CitationsReport = {
   totalCitations: number;
   domains: { domain: string; type: string; brandId: number | null; citations: number; answers: number }[];
   byType: { type: string; citations: number; share: number }[];
-  /** 경쟁사 도메인은 인용됐는데 자사 도메인은 한 번도 없는 질문 */
+  /** 출처에 경쟁사 사이트는 나왔지만 우리 사이트는 한 번도 나오지 않은 질문 */
   competitorOnlyPrompts: { id: number; text: string; competitorCitations: number }[];
+  /** 직전 같은 길이 기간 대비 URL 별 인용 수 변화. 수가 같은 URL 은 빠진다. URL 은 저장된 그대로 비교한다 */
+  urlShifts: { previousPeriod: Period; rows: UrlShift[]; total: number };
 };
+
+/** previousCitations 가 0 이면 이번에 처음, citations 가 0 이면 이번에 사라진 출처. 변화 폭 큰 순 최대 100줄 */
+export type UrlShift = { url: string; domain: string; type: string; citations: number; previousCitations: number };
 
 export type TagRow = {
   tag: string;
