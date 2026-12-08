@@ -34,8 +34,7 @@ export default async function CitationsPage({ searchParams }: { searchParams: Se
       </section>
 
       <section className="block">
-        <h2>경쟁사만 인용된 질문</h2>
-        <p className="muted">경쟁사 도메인은 인용됐는데 우리 도메인은 한 번도 인용되지 않은 질문</p>
+        <h2>우리 사이트가 출처에 없는 질문</h2>
         {r.competitorOnlyPrompts.length ? (
           <ul>
             {r.competitorOnlyPrompts.map((p) => (
@@ -73,6 +72,53 @@ export default async function CitationsPage({ searchParams }: { searchParams: Se
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section className="block">
+        <h2>
+          URL 별 인용 수 변화{" "}
+          <span className="muted small">
+            {r.urlShifts.previousPeriod.from} ~ {r.urlShifts.previousPeriod.to} 대비 · {r.urlShifts.total > r.urlShifts.rows.length ? `상위 ${r.urlShifts.rows.length} / ` : ""}
+            {r.urlShifts.total}개
+          </span>
+        </h2>
+        {r.urlShifts.rows.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>URL</th>
+                <th>유형</th>
+                <th className="r">직전</th>
+                <th className="r">지금</th>
+                <th className="r">변화</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.urlShifts.rows.map((u) => (
+                <tr key={u.url}>
+                  <td className="url">
+                    <a href={u.url} target="_blank" rel="noreferrer noopener">
+                      {u.url}
+                    </a>
+                  </td>
+                  <td>
+                    <span className={`tag t-${u.type}`}>{TYPE_LABEL[u.type] ?? u.type}</span>
+                  </td>
+                  <td className="r">{u.previousCitations}</td>
+                  <td className="r strong">{u.citations}</td>
+                  <td className="r nowrap">
+                    {u.citations > u.previousCitations ? "+" : ""}
+                    {u.citations - u.previousCitations}
+                    {u.previousCitations === 0 && <span className="muted small"> 처음</span>}
+                    {u.citations === 0 && <span className="muted small"> 사라짐</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">변화 없음</p>
+        )}
       </section>
     </>
   );

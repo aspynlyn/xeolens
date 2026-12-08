@@ -22,10 +22,12 @@ export default async function PromptDetailPage({
 
   return (
     <>
-      <p className="small">
-        <Link href={`/by-prompt?${filterQuery(filter)}`}>← 질문별</Link>
-      </p>
-      <h1>{d.prompt.text}</h1>
+      <h1>
+        <Link href={`/by-prompt?${filterQuery(filter)}`} className="h1-back" aria-label="질문별로 돌아가기">
+          ←
+        </Link>
+        {d.prompt.text}
+      </h1>
       <FilterBar filter={filter} error={error} />
       <p>
         노출률 <strong>{pct(d.prompt.exposure)}</strong> · <SampleNote {...d.prompt.sample} />

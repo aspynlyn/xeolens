@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SCREEN_GROUPS } from "./nav";
-import { Crumbs, NavLinks, SideMenu, SideToggle, THEME_INIT, ThemeSwitch } from "./ui";
+import { Crumbs, NavLinks, SideMenu, SideToggle, TableLabels, THEME_INIT, ThemeSwitch } from "./ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -31,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SideToggle />
             <Crumbs groups={SCREEN_GROUPS} />
             {children}
+            <TableLabels />
           </main>
         </div>
       </body>

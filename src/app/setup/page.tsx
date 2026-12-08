@@ -12,6 +12,7 @@ import {
   setBrandActive,
 } from "../actions";
 import { PLATFORM_LABEL, TYPE_LABEL } from "../format";
+import { Select } from "../select";
 import { ActionForm } from "../ui";
 import { saveInstructions } from "../start/actions";
 import { DEFAULT_INSTRUCTIONS } from "@/suggest/instructions";
@@ -161,7 +162,10 @@ export default async function SetupPage() {
               <ActionForm action={saveBrand} className="brand-form">
                 <input type="hidden" name="id" value={b.id} />
                 <input name="name" defaultValue={b.name} aria-label="이름" />
-                <input type="checkbox" name="isOwn" defaultChecked={b.isOwn} aria-label="자사" />
+                <label className="own-check">
+                  <input type="checkbox" name="isOwn" defaultChecked={b.isOwn} />
+                  <span>자사</span>
+                </label>
                 <input name="aliases" defaultValue={b.aliases.join(", ")} aria-label="별칭" />
                 <input name="domains" defaultValue={b.domains.join(", ")} aria-label="도메인" />
                 <button type="submit">저장</button>
@@ -176,7 +180,10 @@ export default async function SetupPage() {
           <div className="brand-row">
             <ActionForm action={saveBrand} className="brand-form">
               <input name="name" placeholder="새 브랜드" aria-label="이름" />
-              <input type="checkbox" name="isOwn" aria-label="자사" />
+              <label className="own-check">
+                <input type="checkbox" name="isOwn" />
+                <span>자사</span>
+              </label>
               <input name="aliases" placeholder="별칭1, 별칭2" aria-label="별칭" />
               <input name="domains" placeholder="example.com" aria-label="도메인" />
               <button type="submit">추가</button>
@@ -213,16 +220,10 @@ export default async function SetupPage() {
             사이트 주소
             <input name="domain" placeholder="예: news.example.com" />
           </label>
-          <label>
+          <div className="field">
             분류
-            <select name="type" defaultValue="media">
-              {DOMAIN_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_LABEL[t]}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select name="type" label="분류" defaultValue="media" options={DOMAIN_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] ?? t }))} />
+          </div>
           <button type="submit">추가</button>
         </ActionForm>
         <details>

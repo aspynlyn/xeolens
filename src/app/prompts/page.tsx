@@ -22,6 +22,7 @@ export default async function PromptsPage() {
       </p>
 
       <section className="block">
+        <h2>질문 추가</h2>
         <ActionForm action={addPrompt} className="inline wide">
           <input name="text" placeholder="사람들이 AI 에게 물을 법한 질문" aria-label="질문" />
           <input name="tags" placeholder="태그1, 태그2" aria-label="태그" />
@@ -29,45 +30,48 @@ export default async function PromptsPage() {
         </ActionForm>
       </section>
 
-      <table>
-        <thead>
-          <tr>
-            <th>질문</th>
-            <th>태그</th>
-            <th>출처</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((p) => (
-            <tr key={p.id} className={p.active ? "" : "off"}>
-              <td>{p.text}</td>
-              <td>
-                <form action={updatePrompt} className="inline">
-                  <input type="hidden" name="id" value={p.id} />
-                  <input name="tags" defaultValue={p.tags.join(", ")} aria-label="태그" />
-                  <button className="link">저장</button>
-                </form>
-              </td>
-              <td className="small muted">{SOURCE_LABEL[p.source] ?? p.source}</td>
-              <td>
-                <form action={updatePrompt}>
-                  <input type="hidden" name="id" value={p.id} />
-                  <input type="hidden" name="active" value={String(!p.active)} />
-                  <button className="link">{p.active ? "끄기" : "켜기"}</button>
-                </form>
-              </td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
+      <section className="block">
+        <h2>질문 {rows.length}개</h2>
+        <table>
+          <thead>
             <tr>
-              <td colSpan={4} className="muted">
-                아직 질문이 없습니다
-              </td>
+              <th>질문</th>
+              <th>태그</th>
+              <th>출처</th>
+              <th />
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.id} className={p.active ? "" : "off"}>
+                <td>{p.text}</td>
+                <td>
+                  <form action={updatePrompt} className="inline">
+                    <input type="hidden" name="id" value={p.id} />
+                    <input name="tags" defaultValue={p.tags.join(", ")} aria-label="태그" />
+                    <button className="link">저장</button>
+                  </form>
+                </td>
+                <td className="small muted">{SOURCE_LABEL[p.source] ?? p.source}</td>
+                <td>
+                  <form action={updatePrompt}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="active" value={String(!p.active)} />
+                    <button className="link">{p.active ? "끄기" : "켜기"}</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={4} className="muted">
+                  아직 질문이 없습니다
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
     </>
   );
 }

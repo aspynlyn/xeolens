@@ -165,3 +165,41 @@ export function SideMenu({ children }: { children: React.ReactNode }) {
     </>
   );
 }
+
+/** 표 칸마다 머리줄 이름을 data-label 로 붙인다. 좁은 화면에서 표를 줄 카드로 바꿀 때 CSS 가 이 이름을 칸 앞에 쓴다.
+ *  머리줄 칸에 다른 요소(답변 수 등)가 붙어 있으면 맨 앞 글자만 이름으로 쓴다. 화면이 바뀌면 다시 붙인다. */
+export function TableLabels() {
+  useEffect(() => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    const label = () => {
+      for (const table of main.querySelectorAll("table")) {
+        const heads = [...(table.tHead?.rows[0]?.cells ?? [])].flatMap((th) => {
+          const text = (th.dataset.label ?? th.firstChild?.textContent ?? "").trim();
+          return Array<string>(th.colSpan).fill(text);
+        });
+        for (const body of table.tBodies) {
+          for (const row of body.rows) {
+            let col = 0;
+            for (const cell of row.cells) {
+              if (cell.colSpan === 1) cell.dataset.label = heads[col] ?? "";
+              col += cell.colSpan;
+            }
+          }
+        }
+      }
+    };
+    label();
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(label);
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return null;
+}
