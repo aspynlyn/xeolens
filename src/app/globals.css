@@ -120,6 +120,11 @@ a:hover { text-decoration-thickness: 2px; }
 .side nav { display: grid; gap: 20px; }
 .nav-group { display: grid; gap: 2px; }
 .nav-label { padding: 0 8px 8px; font-size: 12px; color: var(--side-muted); }
+.site-switch { display: grid; }
+.site-switch .select, .site-switch .select-btn { display: flex; width: 100%; }
+.site-switch .select-btn { background: var(--side-hover); border-color: transparent; color: var(--side-fg); font-weight: 600; }
+.site-switch .select-btn:hover { background: var(--side-active); }
+.site-switch .select-list { left: 0; right: 0; }
 .side nav a {
   display: block;
   padding: 8px 12px;
@@ -215,6 +220,7 @@ button:active { transform: scale(0.98); }
 button:disabled, fieldset:disabled button { opacity: 0.5; cursor: default; transform: none; }
 button[type="submit"]:not(.link) { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 button[type="submit"]:not(.link):hover { opacity: 0.88; }
+button[type="submit"].secondary { background: var(--raised); color: var(--fg); border-color: var(--line); }
 button.link { height: auto; border: 0; background: none; color: var(--accent); padding: 2px 4px; }
 label, .field { display: grid; gap: 4px; font-size: 13px; color: var(--fg2); }
 label input { color: var(--fg); font-size: 14px; }
@@ -321,6 +327,7 @@ tr.off, .off { opacity: 0.5; }
   align-items: center;
 }
 .brand-head { font-size: 12px; padding: 0 0 4px; grid-template-columns: minmax(120px, 1fr) 40px minmax(160px, 2fr) minmax(160px, 2fr) 64px 48px; }
+.site-form fieldset { grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) 64px; }
 .own-check { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--fg); }
 /* 넓은 화면은 머리줄에 "자사"가 있어 글자를 숨긴다 */
 .own-check span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -475,4 +482,5 @@ input.full, textarea.full { width: 100%; }
   .brand-row > form + form { justify-self: end; }
   .brand-form fieldset button { grid-column: 1 / -1; }
   .brand-form fieldset input[name="aliases"], .brand-form fieldset input[name="domains"] { grid-column: 1 / -1; }
+  .site-form fieldset { grid-template-columns: 1fr; }
 }

@@ -1,6 +1,6 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { brands, DOMAIN_TYPES, domainLabels, prompts } from "@/db/schema";
+import { brands, DOMAIN_TYPES, domainLabels, prompts, sites as sitesTable } from "@/db/schema";
 import { loadSettingsView, perplexityApi } from "@/settings";
 import {
   deleteApiKey,
@@ -9,8 +9,12 @@ import {
   saveBrand,
   saveDomainLabel,
   saveRunSettings,
+  saveSite,
   setBrandActive,
+  setSiteActive,
 } from "../actions";
+import type { SearchParams } from "../filters";
+import { currentSite } from "../site-context";
 import { PLATFORM_LABEL, TYPE_LABEL } from "../format";
 import { Select } from "../select";
 import { ActionForm } from "../ui";
@@ -22,15 +26,28 @@ export const dynamic = "force-dynamic";
 const KEY_SOURCE = { env: "환경 변수", saved: "저장됨(암호화)", gateway: "AI 게이트웨이", none: "없음" } as const;
 const MODEL_SOURCE = { env: "환경 변수", saved: "저장값", default: "기본값" } as const;
 
-export default async function SetupPage() {
+export default async function SetupPage({ searchParams }: { searchParams: SearchParams }) {
   const { db } = getDb();
-  const [view, brandRows, labels, activePrompts] = await Promise.all([
+  const { site, sites } = await currentSite(await searchParams);
+  const [view, brandRows, labels, perSite] = await Promise.all([
     loadSettingsView(),
-    db.select().from(brands).orderBy(desc(brands.isOwn), desc(brands.active), asc(brands.id)),
+    db
+      .select()
+      .from(brands)
+      .where(eq(brands.siteId, site.id))
+      .orderBy(desc(brands.isOwn), desc(brands.active), asc(brands.id)),
     db.select().from(domainLabels).orderBy(asc(domainLabels.type), asc(domainLabels.domain)),
-    db.$count(prompts, eq(prompts.active, true)),
+    // 정기 실행은 켜진 사이트의 켜진 질문을 전부 묻는다.
+    db
+      .select({ id: sitesTable.id, name: sitesTable.name, prompts: count() })
+      .from(prompts)
+      .innerJoin(sitesTable, eq(sitesTable.id, prompts.siteId))
+      .where(and(eq(prompts.active, true), eq(sitesTable.active, true)))
+      .groupBy(sitesTable.id, sitesTable.name)
+      .orderBy(sitesTable.id),
   ]);
   const ready = view.platforms.filter((p) => p.keySource !== "none").length;
+  const activePrompts = perSite.reduce((n, s) => n + s.prompts, 0);
   const callsPerRun = activePrompts * ready * view.samples;
 
   return (
@@ -138,13 +155,51 @@ export default async function SetupPage() {
           한 번 실행하면 질문 {activePrompts}개를 플랫폼 {ready}곳에 {view.samples}번씩, 모두{" "}
           <strong>{callsPerRun}번</strong> 물어봅니다. 웹 검색 요금이 물을 때마다 따로 붙습니다.
         </p>
+        {perSite.length > 1 && (
+          <p className="muted">
+            사이트별:{" "}
+            {perSite.map((s) => `${s.name} ${s.prompts * ready * view.samples}번(질문 ${s.prompts}개)`).join(", ")}
+          </p>
+        )}
         <p className="muted">
           자동 실행 시각을 정하면 간격을 하루 단위로 맞춰 그날 그 시각이 지나면 실행합니다. 시간대는 {view.timeZone} 입니다(TZ 환경 변수로 바꿈).
         </p>
       </section>
 
       <section className="block">
-        <h2>브랜드</h2>
+        <h2>사이트</h2>
+        <p className="muted">
+          같은 회사라도 도메인과 손님이 다른 웹사이트는 사이트로 나눕니다. 브랜드, 질문, GEO 진단은 사이트마다 따로 두고, 지표도 사이트 안에서만
+          셉니다. 대표 주소는 질문 추천이 읽는 곳입니다. 사이트는 지우지 않고 끕니다.
+        </p>
+        <div className="brand-list">
+          {sites.map((s) => (
+            <div key={s.id} className={s.active ? "brand-row" : "brand-row off"}>
+              <ActionForm action={saveSite} className="brand-form site-form">
+                <input type="hidden" name="id" value={s.id} />
+                <input name="name" defaultValue={s.name} aria-label="사이트 이름" />
+                <input name="url" defaultValue={s.url ?? ""} placeholder="https://example.com" aria-label="대표 주소" />
+                <button type="submit">저장</button>
+              </ActionForm>
+              <form action={setSiteActive}>
+                <input type="hidden" name="id" value={s.id} />
+                <input type="hidden" name="active" value={String(!s.active)} />
+                <button className="link">{s.active ? "끄기" : "켜기"}</button>
+              </form>
+            </div>
+          ))}
+          <div className="brand-row">
+            <ActionForm action={saveSite} className="brand-form site-form">
+              <input name="name" placeholder="새 사이트 이름" aria-label="사이트 이름" />
+              <input name="url" placeholder="https://example.com" aria-label="대표 주소" />
+              <button type="submit">추가</button>
+            </ActionForm>
+          </div>
+        </div>
+      </section>
+
+      <section className="block">
+        <h2>브랜드 · {site.name}</h2>
         <p className="muted">
           별칭은 답변에서 찾을 이름들(쉼표로 구분), 도메인은 인용을 브랜드로 묶을 주소입니다. 하위 도메인도 함께 묶입니다.
         </p>
@@ -179,6 +234,7 @@ export default async function SetupPage() {
           ))}
           <div className="brand-row">
             <ActionForm action={saveBrand} className="brand-form">
+              <input type="hidden" name="site" value={site.id} />
               <input name="name" placeholder="새 브랜드" aria-label="이름" />
               <label className="own-check">
                 <input type="checkbox" name="isOwn" />

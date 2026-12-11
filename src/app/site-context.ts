@@ -3,8 +3,7 @@
 import { cookies } from "next/headers";
 import { listSites, resolveSiteId } from "@/admin/sites";
 import type { SiteOut } from "@/metrics/types";
-
-export const SITE_COOKIE = "xeolens-site";
+import { SITE_COOKIE } from "./site-cookie";
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 

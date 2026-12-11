@@ -5,7 +5,20 @@ import { useEffect, useId, useRef, useState } from "react";
 
 export type SelectOption = { value: string; label: string };
 
-export function Select({ name, defaultValue, options, label }: { name: string; defaultValue: string; options: SelectOption[]; label: string }) {
+export function Select({
+  name,
+  defaultValue,
+  options,
+  label,
+  onChange,
+}: {
+  name: string;
+  defaultValue: string;
+  options: SelectOption[];
+  label: string;
+  /** 고르자마자 할 일(예: 사이트 바꾸기). 폼 값은 그대로 숨은 input 으로 간다 */
+  onChange?: (value: string) => void;
+}) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -31,6 +44,7 @@ export function Select({ name, defaultValue, options, label }: { name: string; d
     setValue(options[i]!.value);
     setOpen(false);
     btn.current?.focus();
+    if (options[i]!.value !== value) onChange?.(options[i]!.value);
   };
 
   const onListKey = (e: React.KeyboardEvent) => {

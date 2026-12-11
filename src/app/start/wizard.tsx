@@ -12,6 +12,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export type WizardDefaults = {
+  siteId: number;
   companyName: string;
   website: string;
   industry: string;
@@ -26,6 +27,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
   return (
     <>
       <form action={suggest} className="block">
+        <input type="hidden" name="site" value={defaults.siteId} />
         <fieldset disabled={suggesting} className="stack-form">
           <label>
             회사 이름
@@ -82,6 +84,7 @@ export function StartWizard({ defaults }: { defaults: WizardDefaults }) {
 
           <h2>추천 질문 {state.candidates.length}개</h2>
           <form action={save}>
+            <input type="hidden" name="site" value={defaults.siteId} />
             <fieldset disabled={saving}>
               <table>
                 <thead>

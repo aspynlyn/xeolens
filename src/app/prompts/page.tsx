@@ -1,29 +1,32 @@
-import { asc, desc } from "drizzle-orm";
 import Link from "next/link";
-import { getDb } from "@/db/client";
-import { prompts } from "@/db/schema";
+import { listPromptsRaw } from "@/admin/prompts";
 import { addPrompt, updatePrompt } from "../actions";
+import type { SearchParams } from "../filters";
+import { currentSite } from "../site-context";
 import { ActionForm } from "../ui";
 
 export const dynamic = "force-dynamic";
 
 const SOURCE_LABEL: Record<string, string> = { manual: "직접", template: "기본 질문", generated: "AI 추천" };
 
-export default async function PromptsPage() {
-  const rows = await getDb().db.select().from(prompts).orderBy(desc(prompts.active), asc(prompts.id));
+export default async function PromptsPage({ searchParams }: { searchParams: SearchParams }) {
+  const { site } = await currentSite(await searchParams);
+  // 켜진 질문 먼저, 그 안에서는 만든 순서
+  const rows = (await listPromptsRaw(site.id)).sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id);
   const active = rows.filter((r) => r.active).length;
 
   return (
     <>
       <h1>질문 관리</h1>
-      <p className="muted">켜진 질문 {active}개를 실행마다 묻습니다. 지난 지표가 바뀌지 않도록 질문은 지우지 않고 끕니다.</p>
+      <p className="muted">{site.name} 사이트의 켜진 질문 {active}개를 실행마다 묻습니다. 지난 지표가 바뀌지 않도록 질문은 지우지 않고 끕니다.</p>
       <p>
-        <Link href="/start">회사 정보로 질문 추천받기</Link>
+        <Link href={`/start?site=${site.id}`}>회사 정보로 질문 추천받기</Link>
       </p>
 
       <section className="block">
         <h2>질문 추가</h2>
         <ActionForm action={addPrompt} className="inline wide">
+          <input type="hidden" name="site" value={site.id} />
           <input name="text" placeholder="사람들이 AI 에게 물을 법한 질문" aria-label="질문" />
           <input name="tags" placeholder="태그1, 태그2" aria-label="태그" />
           <button type="submit">추가</button>

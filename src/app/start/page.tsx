@@ -21,6 +21,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       </p>
       <StartWizard
         defaults={{
+          siteId: site.id,
           companyName: own?.name ?? "",
           website: site.url ?? own?.domains[0] ?? "",
           // 사이트 칸 전에 저장한 업종(profile.industry)은 첫 사이트에서만 이어 쓴다.

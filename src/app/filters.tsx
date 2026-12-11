@@ -31,7 +31,7 @@ export function FilterBar({ filter, error }: { filter: Filter; error: string | n
   const to = toDay(new Date(filter.to.getTime() - 1));
   const today = new Date();
   const preset = (n: number) => {
-    const q = new URLSearchParams({ from: toDay(new Date(today.getTime() - (n - 1) * DAY)), to: toDay(today) });
+    const q = new URLSearchParams({ site: String(filter.siteId), from: toDay(new Date(today.getTime() - (n - 1) * DAY)), to: toDay(today) });
     if (filter.platform) q.set("platform", filter.platform);
     return q;
   };
@@ -40,6 +40,7 @@ export function FilterBar({ filter, error }: { filter: Filter; error: string | n
   return (
     <FilterShell summary={summary} defaultOpen={!!error}>
       <form className="filters" method="get">
+        <input type="hidden" name="site" value={filter.siteId} />
         <div className="f-row">
           <span className="f-name">기간</span>
           <div className="f-body">

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createBrand, deleteDomainLabel as removeLabel, updateBrand, upsertDomainLabel } from "@/admin/brands";
 import { addPrompts, updatePromptFields } from "@/admin/prompts";
+import { createSite, updateSite } from "@/admin/sites";
 import { DOMAIN_TYPES, PLATFORMS, type Platform } from "@/db/schema";
 import { enqueueAudit } from "@/geo/queue";
 import { enqueueRun } from "@/runner/queue";
@@ -50,6 +51,27 @@ export async function updatePrompt(form: FormData): Promise<void> {
     active: form.has("active") ? form.get("active") === "true" : undefined,
   });
   revalidatePath("/prompts");
+}
+
+// ---------- 사이트 ----------
+
+export async function saveSite(_: ActionResult, form: FormData): Promise<ActionResult> {
+  const id = form.get("id") ? Number(form.get("id")) : null;
+  const name = text(form.get("name"));
+  if (!name) return fail("사이트 이름을 입력하세요.");
+  const url = text(form.get("url"));
+  return guard(async () => {
+    if (id) await updateSite(id, { name, url: url || null });
+    else await createSite({ name, url: url || null });
+    // 사이드바 사이트 선택 상자도 새로 그린다.
+    revalidatePath("/", "layout");
+    return id ? "저장했습니다." : "사이트를 추가했습니다. 왼쪽 위에서 사이트를 고른 뒤 브랜드와 질문을 넣으세요.";
+  }, "/setup");
+}
+
+export async function setSiteActive(form: FormData): Promise<void> {
+  await updateSite(Number(form.get("id")), { active: form.get("active") === "true" });
+  revalidatePath("/", "layout");
 }
 
 // ---------- 브랜드 ----------
