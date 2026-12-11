@@ -1,6 +1,6 @@
 {
   "name": "@xeolens/types",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "xeolens /api/v1 응답·요청 타입",
   "license": "MIT",
   "type": "module",
