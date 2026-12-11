@@ -145,6 +145,7 @@ export type RunRow = {
 
 export type PromptOut = {
   id: number;
+  siteId: number;
   text: string;
   tags: string[];
   active: boolean;
@@ -152,8 +153,17 @@ export type PromptOut = {
   createdAt: string;
 };
 
+export type SiteOut = {
+  id: number;
+  name: string;
+  /** 대표 주소. 질문 추천이 읽는 곳 */
+  url: string | null;
+  active: boolean;
+};
+
 export type BrandOut = {
   id: number;
+  siteId: number;
   name: string;
   isOwn: boolean;
   aliases: string[];
@@ -212,6 +222,7 @@ export type GeoCheck =
 
 export type AuditRow = {
   id: number;
+  siteId: number;
   trigger: "schedule" | "manual";
   status: "queued" | "running" | "ok" | "partial" | "failed";
   startedAt: string;

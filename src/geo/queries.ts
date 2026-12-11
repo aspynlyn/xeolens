@@ -15,6 +15,7 @@ type AuditDbRow = typeof siteAudits.$inferSelect;
 function toRow(a: AuditDbRow): AuditRow {
   return {
     id: a.id,
+    siteId: a.siteId,
     trigger: a.trigger as AuditRow["trigger"],
     status: a.status as AuditRow["status"],
     startedAt: a.startedAt.toISOString(),
@@ -26,21 +27,27 @@ function toRow(a: AuditDbRow): AuditRow {
   };
 }
 
-export async function getAudits(limit = 50): Promise<AuditRow[]> {
+/** siteId 를 주면 그 사이트 진단만. */
+export async function getAudits(limit = 50, siteId?: number): Promise<AuditRow[]> {
   const { db } = getDb();
-  const rows = await db.select().from(siteAudits).orderBy(desc(siteAudits.id)).limit(limit);
+  const rows = await db
+    .select()
+    .from(siteAudits)
+    .where(siteId === undefined ? undefined : eq(siteAudits.siteId, siteId))
+    .orderBy(desc(siteAudits.id))
+    .limit(limit);
   return rows.map(toRow);
 }
 
 const FINISHED = ["ok", "partial", "failed"];
 
-/** 가장 최근에 끝난 진단 id. 없으면 null */
-export async function latestAuditId(): Promise<number | null> {
+/** 그 사이트에서 가장 최근에 끝난 진단 id. 없으면 null */
+export async function latestAuditId(siteId: number): Promise<number | null> {
   const { db } = getDb();
   const [row] = await db
     .select({ id: siteAudits.id })
     .from(siteAudits)
-    .where(inArray(siteAudits.status, FINISHED))
+    .where(and(eq(siteAudits.siteId, siteId), inArray(siteAudits.status, FINISHED)))
     .orderBy(desc(siteAudits.id))
     .limit(1);
   return row?.id ?? null;
@@ -72,7 +79,7 @@ export async function getAuditReport(auditId: number): Promise<AuditReport | nul
     db
       .select({ id: siteAudits.id })
       .from(siteAudits)
-      .where(and(lt(siteAudits.id, auditId), inArray(siteAudits.status, FINISHED)))
+      .where(and(eq(siteAudits.siteId, audit.siteId), lt(siteAudits.id, auditId), inArray(siteAudits.status, FINISHED)))
       .orderBy(desc(siteAudits.id))
       .limit(1),
   ]);

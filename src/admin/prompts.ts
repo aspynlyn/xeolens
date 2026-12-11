@@ -11,6 +11,7 @@ const key = (s: string) => normalizeText(s).replace(/[\s?.!,]/g, "");
 
 const toOut = (r: typeof prompts.$inferSelect): PromptOut => ({
   id: r.id,
+  siteId: r.siteId,
   text: r.text,
   tags: r.tags,
   active: r.active,
@@ -18,15 +19,22 @@ const toOut = (r: typeof prompts.$inferSelect): PromptOut => ({
   createdAt: r.createdAt.toISOString(),
 });
 
-export async function listPromptsRaw(): Promise<PromptOut[]> {
-  const rows = await getDb().db.select().from(prompts).orderBy(prompts.id);
+export async function listPromptsRaw(siteId?: number): Promise<PromptOut[]> {
+  const rows = await getDb()
+    .db.select()
+    .from(prompts)
+    .where(siteId === undefined ? undefined : eq(prompts.siteId, siteId))
+    .orderBy(prompts.id);
   return rows.map(toOut);
 }
 
-/** 여러 개를 한 번에 넣는다. 이미 있는 질문(정규화 비교)과 요청 안의 중복은 건너뛴다. */
-export async function addPrompts(items: readonly NewPrompt[]): Promise<{ created: PromptOut[]; skipped: { text: string; reason: string }[] }> {
+/** 여러 개를 한 번에 넣는다. 같은 사이트에 이미 있는 질문(정규화 비교)과 요청 안의 중복은 건너뛴다. */
+export async function addPrompts(
+  siteId: number,
+  items: readonly NewPrompt[],
+): Promise<{ created: PromptOut[]; skipped: { text: string; reason: string }[] }> {
   const { db } = getDb();
-  const existing = await db.select({ text: prompts.text }).from(prompts);
+  const existing = await db.select({ text: prompts.text }).from(prompts).where(eq(prompts.siteId, siteId));
   const seen = new Set(existing.map((e) => key(e.text)));
   const skipped: { text: string; reason: string }[] = [];
   const rows: (typeof prompts.$inferInsert)[] = [];
@@ -39,7 +47,7 @@ export async function addPrompts(items: readonly NewPrompt[]): Promise<{ created
       continue;
     }
     seen.add(k);
-    rows.push({ text, tags: [...new Set((it.tags ?? []).map((t) => t.trim()).filter(Boolean))], source: it.source ?? "manual" });
+    rows.push({ siteId, text, tags: [...new Set((it.tags ?? []).map((t) => t.trim()).filter(Boolean))], source: it.source ?? "manual" });
   }
   const created = rows.length ? await db.insert(prompts).values(rows).returning() : [];
   return { created: created.map(toOut), skipped };

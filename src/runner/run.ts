@@ -1,10 +1,11 @@
 // 실행 한 번: 활성 질문 x 키가 있는 플랫폼 x 표본 수만큼 묻고, 답변·언급·인용을 저장한다.
+// 질문은 켜진 사이트 것만, 실행에 사이트가 정해져 있으면 그 사이트 것만. 언급은 질문이 속한 사이트의 브랜드로만 판정한다.
 // 실패는 answers.error 와 runs.status(partial/failed)로 남긴다. 빠진 값을 0 으로 채우지 않는다.
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { COLLECTORS } from "../collectors";
 import { CollectError, dedupeCitations, redact } from "../collectors/types";
 import { getDb } from "../db/client";
-import { answers, brands, citations, mentions, prompts, runs } from "../db/schema";
+import { answers, brands, citations, mentions, prompts, runs, sites } from "../db/schema";
 import { domainOf } from "../judge/domains";
 import { findMentions } from "../judge/mentions";
 import { loadRunConfig, type PlatformConfig } from "../settings";
@@ -12,7 +13,8 @@ import { loadRunConfig, type PlatformConfig } from "../settings";
 const CALL_TIMEOUT_MS = 120_000;
 const MAX_ATTEMPTS = 2;
 
-type Task = { prompt: { id: number; text: string }; cfg: PlatformConfig; sampleNo: number };
+type Task = { prompt: { id: number; siteId: number; text: string }; cfg: PlatformConfig; sampleNo: number };
+type BrandAliases = { brandId: number; aliases: string[] }[];
 
 function log(runId: number, msg: string) {
   console.log(`[run ${runId}] ${msg}`);
@@ -41,18 +43,25 @@ async function executeRunInner(runId: number) {
 
   if (config.platforms.length === 0) return finish(runId, "failed", "API 키가 하나도 없습니다.");
 
+  const [run] = await db.select({ siteId: runs.siteId }).from(runs).where(eq(runs.id, runId));
   const activePrompts = await db
-    .select({ id: prompts.id, text: prompts.text })
+    .select({ id: prompts.id, siteId: prompts.siteId, text: prompts.text })
     .from(prompts)
-    .where(eq(prompts.active, true))
+    .innerJoin(sites, eq(sites.id, prompts.siteId))
+    .where(
+      and(eq(prompts.active, true), eq(sites.active, true), run?.siteId ? eq(prompts.siteId, run.siteId) : undefined),
+    )
     .orderBy(prompts.id);
   if (activePrompts.length === 0) return finish(runId, "failed", "활성 질문이 없습니다.");
 
-  const activeBrands = await db
-    .select({ brandId: brands.id, aliases: brands.aliases })
+  const brandRows = await db
+    .select({ siteId: brands.siteId, brandId: brands.id, aliases: brands.aliases })
     .from(brands)
     .where(eq(brands.active, true));
-  if (activeBrands.length === 0) notes.push("등록된 브랜드가 없어 언급 판정을 하지 않았습니다.");
+  const brandsBySite = new Map<number, BrandAliases>();
+  for (const b of brandRows) brandsBySite.set(b.siteId, [...(brandsBySite.get(b.siteId) ?? []), b]);
+  const noBrands = [...new Set(activePrompts.map((p) => p.siteId))].filter((id) => !brandsBySite.has(id));
+  if (noBrands.length) notes.push(`브랜드가 없어 언급 판정을 하지 않은 사이트: ${noBrands.join(", ")}`);
 
   const tasks: Task[] = [];
   for (const prompt of activePrompts)
@@ -69,7 +78,7 @@ async function executeRunInner(runId: number) {
     for (;;) {
       const task = tasks[next++];
       if (!task) return;
-      const ok = await runTask(runId, task, activeBrands);
+      const ok = await runTask(runId, task, brandsBySite.get(task.prompt.siteId) ?? []);
       if (!ok) failures++;
       await db
         .update(runs)
@@ -87,7 +96,7 @@ async function executeRunInner(runId: number) {
 async function runTask(
   runId: number,
   { prompt, cfg, sampleNo }: Task,
-  brandAliases: { brandId: number; aliases: string[] }[],
+  brandAliases: BrandAliases,
 ): Promise<boolean> {
   const { db } = getDb();
   const collect = COLLECTORS[cfg.platform];

@@ -5,7 +5,7 @@
 // - GEO 진단(site_audits)도 같은 주기로 넣고 실행 다음에 하나씩 처리한다.
 import { getDb } from "../db/client";
 import { executeAudit } from "../geo/audit";
-import { claimNextAudit, enqueueScheduledAuditIfDue, failStaleAudits } from "../geo/queue";
+import { claimNextAudit, enqueueScheduledAuditsIfDue, failStaleAudits } from "../geo/queue";
 import { claimNextRun, enqueueScheduledIfDue, failStaleRuns } from "../runner/queue";
 import { executeRun } from "../runner/run";
 import { loadSchedule } from "../settings";
@@ -18,8 +18,8 @@ async function tick() {
   const schedule = await loadSchedule();
   const scheduled = await enqueueScheduledIfDue(schedule);
   if (scheduled) console.log(`[worker] 정기 실행 ${scheduled} 예약`);
-  const audit = await enqueueScheduledAuditIfDue(schedule);
-  if (audit) console.log(`[worker] 정기 GEO 진단 ${audit} 예약`);
+  const audits = await enqueueScheduledAuditsIfDue(schedule);
+  if (audits.length) console.log(`[worker] 정기 GEO 진단 ${audits.join(", ")} 예약`);
 
   for (let id = await claimNextRun(); id !== null && !stopping; id = await claimNextRun()) {
     await executeRun(id);

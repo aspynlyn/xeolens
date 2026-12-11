@@ -7,6 +7,7 @@ import { DOMAIN_TYPES, PLATFORMS, type Platform } from "@/db/schema";
 import { enqueueAudit } from "@/geo/queue";
 import { enqueueRun } from "@/runner/queue";
 import { deleteApiKeySetting, saveSetting, updateSettings } from "@/settings";
+import { siteFromForm } from "./site-context";
 
 export type ActionResult = { ok: boolean; message: string } | null;
 
@@ -38,7 +39,7 @@ export async function addPrompt(_: ActionResult, form: FormData): Promise<Action
   const t = text(form.get("text"));
   if (!t) return fail("질문을 입력하세요.");
   return guard(async () => {
-    const { created } = await addPrompts([{ text: t, tags: list(form.get("tags")) }]);
+    const { created } = await addPrompts(await siteFromForm(form), [{ text: t, tags: list(form.get("tags")) }]);
     return created.length ? "질문을 추가했습니다." : "이미 있는 질문입니다.";
   }, "/prompts");
 }
@@ -65,7 +66,7 @@ export async function saveBrand(_: ActionResult, form: FormData): Promise<Action
   };
   return guard(async () => {
     if (id) await updateBrand(id, values);
-    else await createBrand(values);
+    else await createBrand({ siteId: await siteFromForm(form), ...values });
     return id
       ? "저장했습니다. 지난 답변에도 반영하려면 pnpm cli rejudge 를 실행하세요."
       : "브랜드를 추가했습니다.";
@@ -129,12 +130,13 @@ export async function saveRunSettings(_: ActionResult, form: FormData): Promise<
 
 // ---------- 실행 ----------
 
-export async function requestAudit(): Promise<void> {
-  await enqueueAudit("manual");
+export async function requestAudit(form: FormData): Promise<void> {
+  await enqueueAudit("manual", await siteFromForm(form));
   revalidatePath("/site");
 }
 
-export async function requestRun(): Promise<void> {
-  await enqueueRun("manual");
+/** 폼의 scope 가 all 이면 켜진 사이트 전부, 아니면 보던 사이트만 묻는다. */
+export async function requestRun(form: FormData): Promise<void> {
+  await enqueueRun("manual", form.get("scope") === "all" ? null : await siteFromForm(form));
   revalidatePath("/runs");
 }

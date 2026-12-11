@@ -1,13 +1,14 @@
-import { getDb } from "@/db/client";
-import { brands } from "@/db/schema";
+import { listBrands } from "@/admin/brands";
 import { loadRunConfig, loadSettingRows } from "@/settings";
+import type { SearchParams } from "../filters";
+import { currentSite } from "../site-context";
 import { StartWizard } from "./wizard";
 
 export const dynamic = "force-dynamic";
 
-export default async function StartPage() {
-  const { db } = getDb();
-  const [all, rows, config] = await Promise.all([db.select().from(brands), loadSettingRows(), loadRunConfig()]);
+export default async function StartPage({ searchParams }: { searchParams: SearchParams }) {
+  const { site } = await currentSite(await searchParams);
+  const [all, rows, config] = await Promise.all([listBrands(site.id), loadSettingRows(), loadRunConfig()]);
   const own = all.find((b) => b.isOwn);
   const competitors = all.filter((b) => !b.isOwn && b.active).map((b) => b.name);
 
@@ -21,8 +22,9 @@ export default async function StartPage() {
       <StartWizard
         defaults={{
           companyName: own?.name ?? "",
-          website: rows.get("profile.website")?.value ?? own?.domains[0] ?? "",
-          industry: rows.get("profile.industry")?.value ?? "",
+          website: site.url ?? own?.domains[0] ?? "",
+          // 사이트 칸 전에 저장한 업종(profile.industry)은 첫 사이트에서만 이어 쓴다.
+          industry: rows.get(`profile.industry.${site.id}`)?.value ?? (site.id === 1 ? rows.get("profile.industry")?.value : undefined) ?? "",
           competitors: competitors.join(", "),
           hasKey: config.platforms.length > 0,
         }}

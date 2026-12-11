@@ -5,7 +5,7 @@
 // - 못 읽은 페이지는 실패로 남긴다. 빠진 값을 채우지 않는다.
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { auditFindings, auditPages, brands, citations, siteAudits } from "../db/schema";
+import { answers, auditFindings, auditPages, brands, citations, prompts, siteAudits } from "../db/schema";
 import { domainMatches, domainOf, normalizeDomain } from "../judge/domains";
 import { judgePage, judgeSite, RULES_VERSION, type AuditPageInput, type SiteFacts } from "./checks";
 import { extractPageFacts, parseSitemap, type PageFacts } from "./extract";
@@ -31,12 +31,13 @@ export function auditLimits(env = process.env) {
   };
 }
 
-export async function loadOwnDomains(): Promise<string[]> {
+/** 사이트의 자사 브랜드 도메인. */
+export async function loadOwnDomains(siteId: number): Promise<string[]> {
   const { db } = getDb();
   const rows = await db
     .select({ domains: brands.domains })
     .from(brands)
-    .where(and(eq(brands.isOwn, true), eq(brands.active, true)));
+    .where(and(eq(brands.siteId, siteId), eq(brands.isOwn, true), eq(brands.active, true)));
   return [...new Set(rows.flatMap((r) => r.domains.map(normalizeDomain)).filter(Boolean))];
 }
 
@@ -88,12 +89,15 @@ async function sitemapUrls(site: SiteFacts, own: readonly string[], limit: numbe
   return out.slice(0, limit);
 }
 
-/** AI 답변에 인용된 자사 페이지. 많이 인용된 순 */
-async function citedOwnUrls(own: readonly string[], limit: number): Promise<string[]> {
+/** 이 사이트 질문의 AI 답변에 인용된 자사 페이지. 많이 인용된 순 */
+async function citedOwnUrls(siteId: number, own: readonly string[], limit: number): Promise<string[]> {
   const { db } = getDb();
   const rows = await db
     .select({ url: citations.url, n: count() })
     .from(citations)
+    .innerJoin(answers, eq(answers.id, citations.answerId))
+    .innerJoin(prompts, eq(prompts.id, answers.promptId))
+    .where(eq(prompts.siteId, siteId))
     .groupBy(citations.url)
     .orderBy(desc(count()))
     .limit(2000);
@@ -167,8 +171,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function executeAuditInner(auditId: number) {
   const { db } = getDb();
   const { maxPages, delayMs } = auditLimits();
-  const own = await loadOwnDomains();
-  if (own.length === 0) return finish(auditId, "failed", "자사 브랜드에 도메인이 없습니다.");
+  const [audit] = await db.select({ siteId: siteAudits.siteId }).from(siteAudits).where(eq(siteAudits.id, auditId));
+  if (!audit) return finish(auditId, "failed", "진단 요청을 찾지 못했습니다.");
+  const own = await loadOwnDomains(audit.siteId);
+  if (own.length === 0) return finish(auditId, "failed", "이 사이트의 자사 브랜드에 도메인이 없습니다.");
 
   const sites = new Map<string, SiteFacts>();
   const site = async (origin: string) => {
@@ -182,7 +188,7 @@ async function executeAuditInner(auditId: number) {
   };
 
   // 읽을 순서: 인용된 페이지 → 첫 페이지 → 사이트맵 → 읽으며 찾은 링크
-  const cited = new Set(await citedOwnUrls(own, Math.ceil(maxPages / 2)));
+  const cited = new Set(await citedOwnUrls(audit.siteId, own, Math.ceil(maxPages / 2)));
   const queue: string[] = [...cited];
   // 첫 페이지가 루트가 아니거나(예: /ko/) 포트가 다르면 AUDIT_START_URLS 로 준다. 자사 도메인이어야 한다.
   const start = (process.env.AUDIT_START_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);

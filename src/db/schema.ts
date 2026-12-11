@@ -34,8 +34,22 @@ const inList = (column: string, values: readonly string[]) =>
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
+// 사이트: 같은 회사라도 도메인·손님이 다른 웹사이트. 브랜드·질문·GEO 진단은 사이트마다 따로 둔다(DESIGN.md 6절).
+// 지우지 않고 active=false 로 끈다.
+export const sites = pgTable("sites", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  name: text("name").notNull(),
+  /** 대표 주소. 질문 추천이 읽는 곳 */
+  url: text("url"),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+const siteId = () => integer("site_id").notNull().references(() => sites.id);
+
 export const brands = pgTable("brands", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  siteId: siteId(),
   name: text("name").notNull(),
   isOwn: boolean("is_own").notNull().default(false),
   aliases: text("aliases").array().notNull().default(sql`'{}'`),
@@ -48,19 +62,22 @@ export const prompts = pgTable(
   "prompts",
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    siteId: siteId(),
     text: text("text").notNull(),
     tags: text("tags").array().notNull().default(sql`'{}'`),
     active: boolean("active").notNull().default(true),
     source: text("source").notNull().default("manual"),
     createdAt: createdAt(),
   },
-  () => [check("prompts_source_check", inList("source", PROMPT_SOURCES))],
+  (t) => [check("prompts_source_check", inList("source", PROMPT_SOURCES)), index("prompts_site_idx").on(t.siteId)],
 );
 
 export const runs = pgTable(
   "runs",
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    /** 이 사이트 질문만 물었으면 그 사이트, 켜진 사이트 전부면 null */
+    siteId: integer("site_id").references(() => sites.id),
     trigger: text("trigger").notNull(),
     status: text("status").notNull().default("queued"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
@@ -153,6 +170,7 @@ export const siteAudits = pgTable(
   "site_audits",
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    siteId: siteId(),
     trigger: text("trigger").notNull(),
     status: text("status").notNull().default("queued"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),

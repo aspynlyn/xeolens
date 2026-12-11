@@ -4,6 +4,7 @@ import { getAuditReport, getAudits, latestAuditId } from "@/geo/queries";
 import type { AuditFindingOut, AuditPageOut } from "@/metrics/types";
 import { requestAudit } from "../actions";
 import type { SearchParams } from "../filters";
+import { currentSite } from "../site-context";
 import {
   CHECK_HELP,
   CHECK_LABEL,
@@ -66,9 +67,11 @@ function Issues({ page }: { page: AuditPageOut }) {
 }
 
 export default async function SitePage({ searchParams }: { searchParams: SearchParams }) {
-  const raw = (await searchParams).id;
+  const params = await searchParams;
+  const raw = params.id;
   const asked = Number(Array.isArray(raw) ? raw[0] : raw);
-  const [own, audits, latest] = await Promise.all([loadOwnDomains(), getAudits(10), latestAuditId()]);
+  const { site } = await currentSite(params);
+  const [own, audits, latest] = await Promise.all([loadOwnDomains(site.id), getAudits(10, site.id), latestAuditId(site.id)]);
   const id = Number.isInteger(asked) && asked > 0 ? asked : latest;
   const report = id ? await getAuditReport(id) : null;
   const busy = audits.some((a) => a.status === "queued" || a.status === "running");
@@ -87,6 +90,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
         </p>
       ) : (
         <form action={requestAudit} className="inline">
+          <input type="hidden" name="site" value={site.id} />
           <button type="submit" disabled={busy}>
             지금 진단
           </button>

@@ -1,13 +1,13 @@
 // GEO 진단 요청은 site_audits 표에 queued 로 들어온다. 실행 큐(runner/queue.ts)와 같은 방식이다.
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { siteAudits } from "../db/schema";
+import { siteAudits, sites } from "../db/schema";
 import { isScheduleDue, type Schedule } from "../runner/schedule";
 import { loadOwnDomains } from "./audit";
 
-export async function enqueueAudit(trigger: "schedule" | "manual"): Promise<number> {
+export async function enqueueAudit(trigger: "schedule" | "manual", siteId: number): Promise<number> {
   const { db } = getDb();
-  const [row] = await db.insert(siteAudits).values({ trigger, status: "queued" }).returning({ id: siteAudits.id });
+  const [row] = await db.insert(siteAudits).values({ trigger, siteId, status: "queued" }).returning({ id: siteAudits.id });
   if (!row) throw new Error("진단 요청을 넣지 못했습니다.");
   return row.id;
 }
@@ -37,23 +37,28 @@ export async function failStaleAudits(): Promise<number> {
   return rows.length;
 }
 
-/** 정기 실행과 같은 주기로 진단을 넣는다. 자사 도메인이 없으면 넣지 않는다. */
-export async function enqueueScheduledAuditIfDue(schedule: Schedule, now = new Date()): Promise<number | null> {
-  if (schedule.intervalHours <= 0) return null;
-  if ((await loadOwnDomains()).length === 0) return null;
+/** 정기 실행과 같은 주기로 켜진 사이트마다 진단을 넣는다. 자사 도메인이 없는 사이트는 넣지 않는다. 넣은 id 목록. */
+export async function enqueueScheduledAuditsIfDue(schedule: Schedule, now = new Date()): Promise<number[]> {
+  if (schedule.intervalHours <= 0) return [];
   const { db } = getDb();
-  const pending = await db
-    .select({ id: siteAudits.id })
-    .from(siteAudits)
-    .where(inArray(siteAudits.status, ["queued", "running"]))
-    .limit(1);
-  if (pending.length) return null;
-  const [last] = await db
-    .select({ startedAt: siteAudits.startedAt })
-    .from(siteAudits)
-    .where(eq(siteAudits.trigger, "schedule"))
-    .orderBy(desc(siteAudits.startedAt))
-    .limit(1);
-  if (!isScheduleDue(schedule, last?.startedAt ?? null, now)) return null;
-  return enqueueAudit("schedule");
+  const active = await db.select({ id: sites.id }).from(sites).where(eq(sites.active, true)).orderBy(sites.id);
+  const out: number[] = [];
+  for (const { id: siteId } of active) {
+    if ((await loadOwnDomains(siteId)).length === 0) continue;
+    const pending = await db
+      .select({ id: siteAudits.id })
+      .from(siteAudits)
+      .where(and(eq(siteAudits.siteId, siteId), inArray(siteAudits.status, ["queued", "running"])))
+      .limit(1);
+    if (pending.length) continue;
+    const [last] = await db
+      .select({ startedAt: siteAudits.startedAt })
+      .from(siteAudits)
+      .where(and(eq(siteAudits.siteId, siteId), eq(siteAudits.trigger, "schedule")))
+      .orderBy(desc(siteAudits.startedAt))
+      .limit(1);
+    if (!isScheduleDue(schedule, last?.startedAt ?? null, now)) continue;
+    out.push(await enqueueAudit("schedule", siteId));
+  }
+  return out;
 }

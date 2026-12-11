@@ -1,4 +1,5 @@
 import { addPrompts } from "@/admin/prompts";
+import { resolveSiteId } from "@/admin/sites";
 import { asObject, optOneOf, optStringArray, reqString } from "@/admin/validate";
 import { PROMPT_SOURCES } from "@/db/schema";
 import { BadRequest, parseFilter } from "@/metrics/filter";
@@ -12,7 +13,7 @@ export const GET = api(async (req) => {
   return { period: periodOf(f), prompts: await getPromptRows(f) };
 });
 
-// { prompts: [{ text, tags?, source? }] }
+// { site?, prompts: [{ text, tags?, source? }] }. site 는 켜진 사이트가 하나면 생략할 수 있다.
 export const POST = api(
   async (req) => {
     const body = asObject(await jsonBody(req));
@@ -27,7 +28,7 @@ export const POST = api(
         source: optOneOf(o, "source", PROMPT_SOURCES),
       };
     });
-    return new Created(await addPrompts(items));
+    return new Created(await addPrompts(await resolveSiteId(body.site), items));
   },
   { write: true },
 );

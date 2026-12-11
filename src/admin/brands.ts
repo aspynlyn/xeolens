@@ -7,6 +7,7 @@ import type { BrandOut, DomainLabelOut } from "../metrics/types";
 
 const toOut = (b: typeof brands.$inferSelect): BrandOut => ({
   id: b.id,
+  siteId: b.siteId,
   name: b.name,
   isOwn: b.isOwn,
   aliases: b.aliases,
@@ -19,15 +20,27 @@ const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolea
 const withName = (name: string, aliases: string[]) => uniq([name, ...aliases]);
 const cleanDomains = (ds: string[]) => uniq(ds.map(normalizeDomain));
 
-export async function listBrands(): Promise<BrandOut[]> {
-  const rows = await getDb().db.select().from(brands).orderBy(asc(brands.id));
+/** 사이트를 주면 그 사이트 브랜드만. */
+export async function listBrands(siteId?: number): Promise<BrandOut[]> {
+  const rows = await getDb()
+    .db.select()
+    .from(brands)
+    .where(siteId === undefined ? undefined : eq(brands.siteId, siteId))
+    .orderBy(asc(brands.id));
   return rows.map(toOut);
 }
 
-export async function createBrand(input: { name: string; isOwn?: boolean; aliases?: string[]; domains?: string[] }): Promise<BrandOut> {
+export async function createBrand(input: {
+  siteId: number;
+  name: string;
+  isOwn?: boolean;
+  aliases?: string[];
+  domains?: string[];
+}): Promise<BrandOut> {
   const [row] = await getDb()
     .db.insert(brands)
     .values({
+      siteId: input.siteId,
       name: input.name,
       isOwn: input.isOwn ?? false,
       aliases: withName(input.name, input.aliases ?? []),
