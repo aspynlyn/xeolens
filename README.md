@@ -89,7 +89,11 @@ curl -s http://localhost:3000/api/health
 | 태그별 비교 | 태그별 노출률과 자사 인용 비중을 네 칸에 나눠 봄 |
 | GEO 진단 | 통과율(직전 진단과 비교), AI 크롤러 허용표, AI 가 인용한 페이지의 문제, 검사별·페이지별 결과, 지금 진단 |
 | 실행 기록 | 상태, 실패 이유, 지금 실행 |
-| 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기와 시각, 브랜드, 인용 사이트 분류 |
+| 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기와 시각, 사이트, 브랜드, 인용 사이트 분류 |
+
+### 사이트
+
+같은 회사의 웹사이트가 여럿이면(예: 소비자용, 창업 문의) 설정 화면에서 사이트를 더한다. 브랜드, 질문, GEO 진단은 사이트마다 따로 두고, 지표도 사이트 안에서만 센다. 답변은 그 질문이 속한 사이트의 브랜드로만 판정하므로, 다른 사이트의 경쟁사나 자사 도메인이 섞이지 않는다. 사이트가 둘 이상이면 사이드바 맨 위에서 사이트를 고른다. 정기 실행은 켜진 사이트를 한 번에 묻고, 실행 기록 화면에서는 고른 사이트만 바로 돌릴 수도 있다.
 
 ## 지표
 
@@ -139,13 +143,13 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 
 ## 비용
 
-1회 실행 API 호출 수 = 켜진 질문 수 x 키가 있는 플랫폼 수 x 표본 수(기본 3)
+1회 실행 API 호출 수 = 켜진 질문 수(켜진 사이트 전부) x 키가 있는 플랫폼 수 x 표본 수(기본 3)
 
 예: 질문 30개 x 플랫폼 4곳 x 표본 3 = 실행 1번에 360회, 주 1회면 한 달에 약 1,560회.
 
 - 같은 질문도 매번 답이 달라서 표본을 여러 번 뜬다. 비용을 줄이려면 표본 수를 줄인다(설정 화면, `SAMPLES_PER_PROMPT`).
 - 호출마다 모델 토큰 요금과 웹 검색(그라운딩) 도구 요금이 따로 붙는다. 검색 결과도 입력 토큰으로 세므로, 웹 검색을 켠 호출은 입력 토큰이 수천~수만 개가 된다. 요금은 바뀌므로 각 공식 요금 페이지를 확인한다.
-- 설정 화면에 1회 실행 호출 수가 미리 나온다.
+- 설정 화면에 1회 실행 호출 수가 미리 나온다. 사이트가 여럿이면 사이트별 호출 수도 같이 나온다.
 - 질문 추천은 추천받을 때 AI 를 한 번 부른다. 웹 검색은 쓰지 않는다.
 
 ## 설정
@@ -246,24 +250,31 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `GET /api/v1/runs?limit=` | 실행 기록 |
 | `GET /api/v1/site-audits?limit=` | GEO 진단 이력 |
 | `GET /api/v1/site-audits/latest`, `/site-audits/:id` | GEO 진단 결과(통과율, 크롤러별, 검사별, 페이지별) |
+| `GET /api/v1/sites`, `/sites/:id` | 사이트 목록과 하나 |
 | `GET /api/v1/brands`, `/domain-labels`, `/settings` | 설정 상태(API 키 값은 내보내지 않음) |
 
-지표 요청 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함), `platform`. 기본은 최근 7일.
+지표 요청 공통 쿼리: `site`, `from`, `to`(YYYY-MM-DD, `to` 포함), `platform`. 기본은 최근 7일. 응답의 `period.siteId` 가 어느 사이트 숫자인지 알려 준다.
+
+`site` 는 사이트 id 다. 켜진 사이트가 하나면 생략해도 그 사이트로 보고, 둘 이상이면 빠뜨렸을 때 400 을 준다(엉뚱한 사이트 숫자가 나가지 않게). `/brands`, `/runs`, `/site-audits` 도 `?site=` 로 거를 수 있고, `/prompts/:id` 는 질문의 사이트를 쓴다.
 
 쓰기
 
+사이트에 딸린 쓰기(질문, 브랜드, 실행, 진단, 다시 판정)도 `site` 를 받는다. 켜진 사이트가 하나면 생략할 수 있다.
+
 | 요청 | 본문 |
 |---|---|
-| `POST /api/v1/prompts` | `{ "prompts": [{ "text", "tags"?, "source"? }] }` 이미 있는 질문은 건너뛴다 |
+| `POST /api/v1/sites` | `{ "name", "url"? }` |
+| `PATCH /api/v1/sites/:id` | `{ "name"?, "url"?, "active"? }` 지우지 않고 끈다 |
+| `POST /api/v1/prompts` | `{ "site"?, "prompts": [{ "text", "tags"?, "source"? }] }` 같은 사이트에 이미 있는 질문은 건너뛴다 |
 | `PATCH /api/v1/prompts/:id` | `{ "tags"?, "active"? }` 문구는 바꾸지 않는다(끄고 새로 만든다) |
-| `POST /api/v1/brands` | `{ "name", "isOwn"?, "aliases"?, "domains"? }` |
+| `POST /api/v1/brands` | `{ "site"?, "name", "isOwn"?, "aliases"?, "domains"? }` |
 | `PATCH /api/v1/brands/:id` | `{ "name"?, "isOwn"?, "aliases"?, "domains"?, "active"? }` |
 | `PUT`·`DELETE /api/v1/domain-labels/:domain` | `{ "type": "media" \| "social" \| "commerce" \| "other" }` |
 | `PATCH /api/v1/settings` | `{ "samplesPerPrompt"?, "scheduleIntervalHours"?, "scheduleHour"?, "models"?, "suggestInstructions"? }` null 은 기본값 |
 | `POST /api/v1/suggestions` | `{ "companyName", "industry", "website"?, "competitors"?, "method"? }` 후보만 돌려준다 |
-| `POST /api/v1/runs` | 실행 요청. 외부 cron 은 `?trigger=schedule` |
-| `POST /api/v1/rejudge` | 저장된 답변 전체 다시 판정 |
-| `POST /api/v1/site-audits` | GEO 진단 요청. 외부 cron 은 `?trigger=schedule` |
+| `POST /api/v1/runs` | 실행 요청. `?site=` 면 그 사이트만, 없으면 켜진 사이트 전부. 외부 cron 은 `?trigger=schedule` |
+| `POST /api/v1/rejudge` | 저장된 답변 다시 판정. `?site=` 면 그 사이트만 |
+| `POST /api/v1/site-audits` | GEO 진단 요청. 사이트는 `?site=`. 외부 cron 은 `?trigger=schedule` |
 
 API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 도구)나 자체 화면에서만 넣는다.
 

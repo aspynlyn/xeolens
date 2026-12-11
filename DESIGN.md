@@ -27,6 +27,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity·Claude)이 우리 브랜드를 얼
 - 단순한 자체 UI: 설정, 질문 관리, 개요, 질문별, 인용 출처, 태그별 비교, 실행 기록
 - 질문 제안: 회사 정보로 추적할 질문 후보를 만들어 주고, 사람이 골라 저장(4-1절)
 - GEO 진단: 자사 사이트를 읽어 AI 검색이 읽고 인용할 수 있는지 규칙으로 판정(4-2절)
+- 사이트: 같은 회사의 웹사이트 여러 개(소비자용, 창업 문의 등)를 한 설치에서 따로 잰다(4-3절)
 
 ### v1에서 빼는 것
 - SEO 페이지 검사(제목·설명 길이, H1, canonical, 깨진 링크 등). 흔한 SEO 도구가 이미 하는 일이라 넣지 않는다(2026-11-24 결정)
@@ -36,7 +37,8 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity·Claude)이 우리 브랜드를 얼
 - 구글 AI 개요, 네이버 AI 브리핑 수집. 공식 API 가 없어 외부 SERP API 나 직접 크롤링이 필요하다. 지원 업체·가격·약관을 조사한 뒤 v2 에서 다시 본다(2026-11-23 보류).
 - 다른 DB(SQLite·MySQL) 지원
 - MCP 서버(v2 후보): 이미 띄운 xeolens 에 AI 가 붙어 "이번 주 노출률", "우리 사이트가 출처에 없는 질문" 같은 걸 대화로 묻게 한다. `/api/v1` 를 감싸기만 하면 된다.
-- 다중 사용자, 로그인 (v1은 단일 워크스페이스, API는 토큰)
+- 다중 사용자, 로그인 (v1은 단일 워크스페이스, API는 토큰). 사이트별 접근 권한도 없다
+- 사이트끼리 나란히 비교하는 화면, 사이트별로 다른 표본 수·실행 일정(2026-12-11 보류)
 
 ## 3. 수집
 
@@ -138,9 +140,22 @@ AI 크롤러(`src/geo/robots.ts`): 역할에 따라 무게가 다르다.
 
 - 진단 상태: 읽은 페이지가 없으면 failed, 연결 실패가 있으면 partial, 그 밖 ok. 페이지가 404·500 인 건 진단 실패가 아니라 그 페이지의 `page_fetch` fail 이다.
 
+## 4-3. 사이트
+
+같은 회사라도 도메인과 손님이 다른 웹사이트가 여럿일 수 있다(소비자용, 가이드, 창업 문의 등). 질문, 경쟁사, 자사 도메인이 사이트마다 다르므로 한 묶음으로 세면 숫자가 섞인다. 그래서 한 설치 안에 사이트를 여러 개 둔다(2026-12-11 결정). 회사마다 설치를 하나씩 띄우는 것보다 주소·로그인·DB 가 하나라 운영이 쉽다.
+
+- 사이트마다 따로: 브랜드(자사·경쟁사, 별칭, 도메인), 질문, GEO 진단. 같은 이름의 브랜드(예: 우리 회사)도 사이트마다 한 줄씩 둔다.
+- 다 같이: API 키, 모델, 표본 수, 실행 일정, 질문 추천 지시문, 인용 사이트 분류(`domain_labels`).
+- 판정: 답변은 그 질문이 속한 사이트의 브랜드로만 판정한다. 다른 사이트의 경쟁사가 답변에 나와도 세지 않고, 다른 사이트의 자사 도메인이 인용돼도 자사로 보지 않는다.
+- 지표: 늘 한 사이트 안에서만 센다.
+- 실행: 정기 실행은 켜진 사이트의 켜진 질문을 한 번에 묻는다. 수동 실행은 사이트 하나만 고를 수 있다(새 사이트 질문만 바로 돌려 볼 때 비용을 아낀다). GEO 진단은 사이트마다 따로 넣는다.
+- 고르기: API 는 `site`(사이트 id)를 받는다. 안 주면 켜진 사이트가 하나일 때만 그 사이트로 보고, 둘 이상이면 400 이다. 엉뚱한 사이트 숫자가 조용히 나가는 것을 막는다. 사이트가 하나인 설치는 지금까지와 똑같이 쓴다.
+- 사이트는 지우지 않고 끈다. 끈 사이트는 정기 실행에서 빠지고 지난 숫자는 남는다.
+- 사이트 칸이 생기기 전 데이터는 마이그레이션이 만든 첫 사이트(이름·주소는 자사 브랜드에서)로 옮긴다.
+
 ## 5. 지표
 
-모두 기간과 플랫폼으로 거를 수 있다. "통합" 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐서 계산한다.
+모두 한 사이트 안에서 세고(4-3절), 기간과 플랫폼으로 거를 수 있다. "통합" 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐서 계산한다.
 
 - 분모가 0 이면 값은 null(화면에는 "–")이다. 0 과 구분한다.
 - 지표마다 표본(성공 답변 수)과 실패 수를 같이 낸다. 실패가 있으면 "불완전"으로 표시한다.
@@ -165,9 +180,10 @@ AI 크롤러(`src/geo/robots.ts`): 역할에 따라 무게가 다르다.
 Postgres 만 지원한다. 확장 없이 기본 Postgres 로 돈다.
 
 ```
-brands        id, name, is_own bool, aliases text[], domains text[], created_at
-prompts       id, text, tags text[], active bool, source ('manual'|'template'|'generated'), created_at
-runs          id, trigger ('schedule'|'manual'), status ('running'|'ok'|'partial'|'failed'),
+sites         id, name, url (대표 주소, 질문 추천이 읽는 곳), active bool, created_at
+brands        id, site_id, name, is_own bool, aliases text[], domains text[], created_at
+prompts       id, site_id, text, tags text[], active bool, source ('manual'|'template'|'generated'), created_at
+runs          id, site_id (null 이면 켜진 사이트 전부), trigger ('schedule'|'manual'), status ('queued'|'running'|'ok'|'partial'|'failed'),
               started_at, finished_at, error, planned_calls int, done_calls int
 answers       id, run_id, prompt_id, platform, model, sample_no,
               text, raw jsonb, error, latency_ms, created_at
@@ -175,14 +191,14 @@ mentions      answer_id, brand_id, first_offset int, rank int
 citations     answer_id, url, domain, title, position int
 domain_labels domain (pk), type
 settings      key (pk), value, encrypted bool
-site_audits   id, trigger, status, started_at, finished_at, error, rules_version int,
+site_audits   id, site_id, trigger, status, started_at, finished_at, error, rules_version int,
               site_facts jsonb (호스트별 robots.txt·llms.txt), planned_pages int, done_pages int
 audit_pages   id, audit_id, url, final_url, status_code, error, facts jsonb, cited bool, fetched_at
 audit_findings id, audit_id, page_id (사이트 단위면 null), host, check, result ('pass'|'warn'|'fail'|'info'), detail jsonb
 ```
 
 - API 키는 `settings` 에 `APP_SECRET` 으로 암호화(AES-256-GCM)해 저장한다. 환경 변수로 주면 그쪽을 우선한다.
-- 지표는 SQL 뷰로 둔다. 뷰는 행 단위 판정까지만 하고, 기간·플랫폼 필터와 집계는 조회 쪽(`src/metrics/queries.ts`)에서 한다. API 와 UI 는 이 뷰만 읽는다.
+- 지표는 SQL 뷰로 둔다. 뷰마다 `site_id`(질문의 사이트)가 있고, 브랜드 도메인·언급은 같은 사이트 것만 붙인다. 뷰는 행 단위 판정까지만 하고, 기간·플랫폼 필터와 집계는 조회 쪽(`src/metrics/queries.ts`)에서 한다. API 와 UI 는 이 뷰만 읽는다.
   - `v_brand_domains`: 켜진 브랜드의 도메인을 정규화해 펼친 것
   - `v_citations`: 인용마다 유형(own/competitor/media/social/commerce/other)과 브랜드. 브랜드 도메인 > `domain_labels` > other, 하위 도메인 포함, 가장 긴 도메인이 이긴다
   - `v_mentions`: 언급마다 브랜드 이름·자사 여부. 꺼진 브랜드는 뺀다
@@ -215,15 +231,23 @@ audit_findings id, audit_id, page_id (사이트 단위면 null), host, check, re
 - `GET /api/v1/overview`(브랜드별 값 `brands`, 기간 비교 `changes` 포함), `/prompts`, `/prompts/:id`, `/citations`(URL 별 인용 수 변화 `urlShifts` 포함), `/tags`, `/runs?limit=`
 - `GET /api/v1/site-audits?limit=`, `/site-audits/latest`, `/site-audits/:id`: GEO 진단 이력과 결과(4-2절). latest 는 가장 최근에 끝난 진단, 없으면 404
 - `GET /api/v1/brands`, `/domain-labels`, `/settings`
-- 지표 공통 쿼리: `from`, `to`(YYYY-MM-DD, `to` 포함, 서버 `TZ` 기준), `platform`. 기본은 최근 7일. 잘못된 값은 400.
+- 지표 공통 쿼리: `site`, `from`, `to`(YYYY-MM-DD, `to` 포함, 서버 `TZ` 기준), `platform`. 기본은 최근 7일. 잘못된 값은 400. 응답의 `period.siteId` 로 어느 사이트 숫자인지 알 수 있다.
+- `site` 는 켜진 사이트가 하나면 생략할 수 있고, 둘 이상이면 꼭 줘야 한다(4-3절). `/prompts/:id` 는 질문의 사이트를 쓴다.
+- `GET /api/v1/sites`, `/sites/:id`: 사이트 목록과 하나. `/brands`, `/runs`, `/site-audits` 는 `?site=` 로 거를 수 있다
 
 ### 쓰기 (쓰기 토큰만)
 
+사이트에 딸린 것(질문, 브랜드, 실행, 진단, 다시 판정)은 본문의 `site` 나 쿼리 `?site=` 로 사이트를 준다. 켜진 사이트가 하나면 생략할 수 있다.
+
+- 사이트
+  - `POST /api/v1/sites` `{ "name", "url"? }`
+  - `PATCH /api/v1/sites/:id` `{ "name"?, "url"?: "..." | null, "active"? }`. 지우지 않고 끈다.
+
 - 질문
-  - `POST /api/v1/prompts` `{ "prompts": [{ "text", "tags"?, "source"? }] }`: 여러 개 한 번에. 이미 있는 질문(정규화 비교)은 건너뛰고 응답에 알려준다.
+  - `POST /api/v1/prompts` `{ "site"?, "prompts": [{ "text", "tags"?, "source"? }] }`: 여러 개 한 번에. 같은 사이트에 이미 있는 질문(정규화 비교)은 건너뛰고 응답에 알려준다.
   - `PATCH /api/v1/prompts/:id` `{ "tags"?, "active"? }`: 문구는 바꾸지 않는다(지난 답변과 뜻이 어긋나므로). 바꾸려면 끄고 새로 만든다.
 - 브랜드
-  - `POST /api/v1/brands` `{ "name", "isOwn"?, "aliases"?, "domains"? }`
+  - `POST /api/v1/brands` `{ "site"?, "name", "isOwn"?, "aliases"?, "domains"? }`
   - `PATCH /api/v1/brands/:id` `{ "name"?, "isOwn"?, "aliases"?, "domains"?, "active"? }`. 지우지 않고 끈다. 별칭을 바꾼 뒤 지난 답변에도 반영하려면 `POST /api/v1/rejudge`.
 - 도메인 유형
   - `PUT /api/v1/domain-labels/:domain` `{ "type" }`, `DELETE /api/v1/domain-labels/:domain`
@@ -233,9 +257,9 @@ audit_findings id, audit_id, page_id (사이트 단위면 null), host, check, re
 - 질문 제안
   - `POST /api/v1/suggestions` `{ "companyName", "industry", "website"?, "competitors"?, "method"?: "llm" | "template" }`: 후보·근거·뺀 후보를 돌려줄 뿐 저장하지 않는다. 고른 것을 `POST /api/v1/prompts` 로 저장한다.
 - 실행
-  - `POST /api/v1/runs` (외부 cron 은 `?trigger=schedule`)
-  - `POST /api/v1/rejudge`: 저장된 답변 전체의 언급을 지금 별칭으로 다시 판정
-  - `POST /api/v1/site-audits`: GEO 진단 요청 (외부 cron 은 `?trigger=schedule`)
+  - `POST /api/v1/runs` (외부 cron 은 `?trigger=schedule`). `?site=` 를 주면 그 사이트 질문만, 안 주면 켜진 사이트 전부
+  - `POST /api/v1/rejudge`: 저장된 답변의 언급을 지금 별칭으로 다시 판정. `?site=` 를 주면 그 사이트만
+  - `POST /api/v1/site-audits`: GEO 진단 요청 (외부 cron 은 `?trigger=schedule`). 사이트는 `?site=`
 
 ## 8. 스택과 실행
 
@@ -262,6 +286,8 @@ audit_findings id, audit_id, page_id (사이트 단위면 null), host, check, re
 6. 태그별 비교(사분면)
 7. 실행 기록: 상태, 오류, 다시 실행
 8. GEO 진단: 통과율과 직전 비교, AI 크롤러 허용표, AI 가 인용한 페이지의 문제, 검사별·페이지별 결과, 진단 이력(4-2절)
+
+사이트가 둘 이상이면 사이드바 맨 위에서 사이트를 고른다. 고른 사이트는 주소(`?site=`)와 쿠키에 남아 다른 화면으로 가도 유지된다. 설정 화면에서 사이트를 더하고, 이름·대표 주소를 바꾸고, 끈다. 설정의 호출 수 안내는 사이트별과 합계를 함께 보여준다.
 
 디자인은 새로 만든다. 다른 제품 화면을 참고 이미지로도 레포에 두지 않는다.
 
