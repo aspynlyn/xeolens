@@ -9,29 +9,29 @@ describe("parseFilter", () => {
   const now = new Date("2026-11-23T12:00:00");
 
   it("기본은 지금부터 7일 전까지", () => {
-    const f = parseFilter({}, now);
+    const f = parseFilter({}, 1, now);
     assert.equal(f.to.getTime(), now.getTime());
     assert.equal(now.getTime() - f.from.getTime(), 7 * 86_400_000);
     assert.equal(f.platform, null);
   });
 
   it("to 는 그날을 포함한다", () => {
-    const f = parseFilter({ from: "2026-11-01", to: "2026-11-07" }, now);
+    const f = parseFilter({ from: "2026-11-01", to: "2026-11-07" }, 1, now);
     assert.equal(f.to.getTime() - f.from.getTime(), 7 * 86_400_000);
-    assert.equal(filterQuery(f), "from=2026-11-01&to=2026-11-07");
+    assert.equal(filterQuery(f), "site=1&from=2026-11-01&to=2026-11-07");
   });
 
   it("직전 기간은 같은 길이", () => {
-    const f = parseFilter({ from: "2026-11-08", to: "2026-11-14" }, now);
+    const f = parseFilter({ from: "2026-11-08", to: "2026-11-14" }, 1, now);
     const p = previousPeriod(f);
     assert.equal(p.to.getTime(), f.from.getTime());
     assert.equal(p.to.getTime() - p.from.getTime(), f.to.getTime() - f.from.getTime());
   });
 
   it("잘못된 값은 400 용 오류", () => {
-    assert.throws(() => parseFilter({ from: "2026/11/01" }, now), BadRequest);
-    assert.throws(() => parseFilter({ from: "2026-11-10", to: "2026-11-01" }, now), BadRequest);
-    assert.throws(() => parseFilter({ platform: "naver" }, now), BadRequest);
+    assert.throws(() => parseFilter({ from: "2026/11/01" }, 1, now), BadRequest);
+    assert.throws(() => parseFilter({ from: "2026-11-10", to: "2026-11-01" }, 1, now), BadRequest);
+    assert.throws(() => parseFilter({ platform: "naver" }, 1, now), BadRequest);
   });
 });
 

@@ -1,7 +1,8 @@
-// 공통 조회 조건: from, to, platform. DESIGN.md 7절.
+// 공통 조회 조건: site, from, to, platform. DESIGN.md 7절. 지표는 늘 한 사이트 안에서만 센다.
 import { PLATFORMS, type Platform } from "../db/schema";
 
 export type Filter = {
+  siteId: number;
   /** 포함 */
   from: Date;
   /** 미포함 */
@@ -22,7 +23,8 @@ function parseDay(s: string, name: string): Date {
   return d;
 }
 
-export function parseFilter(params: URLSearchParams | Record<string, string | undefined>, now = new Date()): Filter {
+/** 사이트는 밖에서 골라 넘긴다(admin/sites 의 resolveSiteId, 화면은 currentSite). */
+export function parseFilter(params: URLSearchParams | Record<string, string | undefined>, siteId: number, now = new Date()): Filter {
   const get = (k: string) => (params instanceof URLSearchParams ? params.get(k) : params[k]) || undefined;
 
   const toRaw = get("to");
@@ -35,7 +37,7 @@ export function parseFilter(params: URLSearchParams | Record<string, string | un
   if (p && !PLATFORMS.includes(p as Platform)) {
     throw new BadRequest(`platform 은 ${PLATFORMS.join(", ")} 중 하나입니다.`);
   }
-  return { from, to, platform: (p as Platform | undefined) ?? null };
+  return { siteId, from, to, platform: (p as Platform | undefined) ?? null };
 }
 
 /** 같은 길이의 직전 기간. */
@@ -53,7 +55,7 @@ export function toDay(d: Date): string {
 
 /** 화면 링크용: 필터를 쿼리 문자열로. to 는 포함 날짜로 되돌린다. */
 export function filterQuery(f: Filter): string {
-  const q = new URLSearchParams({ from: toDay(f.from), to: toDay(new Date(f.to.getTime() - 1)) });
+  const q = new URLSearchParams({ site: String(f.siteId), from: toDay(f.from), to: toDay(new Date(f.to.getTime() - 1)) });
   if (f.platform) q.set("platform", f.platform);
   return q.toString();
 }

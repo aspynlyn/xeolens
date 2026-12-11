@@ -4,18 +4,20 @@ import { isLowSample, MIN_SAMPLE } from "@/metrics/sample";
 import { PLATFORM_LABEL } from "./format";
 import { FilterShell } from "./filter-shell";
 import { Select } from "./select";
+import { currentSite } from "./site-context";
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/** 화면용 필터 해석. 잘못된 값이면 오류 문구를 돌려준다. */
-export async function readFilter(sp: SearchParams): Promise<{ filter: Filter; error: string | null }> {
+/** 화면용 필터 해석. 잘못된 값이면 오류 문구를 돌려준다. 사이트를 주면 그 사이트, 아니면 화면이 보던 사이트. */
+export async function readFilter(sp: SearchParams, siteId?: number): Promise<{ filter: Filter; error: string | null }> {
   const raw = await sp;
+  const site = siteId ?? (await currentSite(raw)).site.id;
   const flat: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(raw)) flat[k] = Array.isArray(v) ? v[0] : v;
   try {
-    return { filter: parseFilter(flat), error: null };
+    return { filter: parseFilter(flat, site), error: null };
   } catch (err) {
-    if (err instanceof BadRequest) return { filter: parseFilter({}), error: err.message };
+    if (err instanceof BadRequest) return { filter: parseFilter({}, site), error: err.message };
     throw err;
   }
 }

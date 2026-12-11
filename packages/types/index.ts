@@ -5,7 +5,7 @@
 
 export type Platform = "chatgpt" | "gemini" | "perplexity" | "claude";
 
-export type Period = { from: string; to: string; platform: Platform | null };
+export type Period = { siteId: number; from: string; to: string; platform: Platform | null };
 
 export type Sample = {
   /** 성공한 답변 수(지표의 분모) */
@@ -132,6 +132,8 @@ export type TagsReport = {
 
 export type RunRow = {
   id: number;
+  /** 그 사이트만 물었으면 사이트 id, 켜진 사이트 전부면 null */
+  siteId: number | null;
   trigger: "schedule" | "manual";
   status: "queued" | "running" | "ok" | "partial" | "failed";
   startedAt: string;

@@ -2,7 +2,7 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { sites } from "../db/schema";
-import { BadRequest } from "../metrics/filter";
+import { BadRequest, parseFilter, type Filter } from "../metrics/filter";
 import type { SiteOut } from "../metrics/types";
 
 const toOut = (s: typeof sites.$inferSelect): SiteOut => ({ id: s.id, name: s.name, url: s.url, active: s.active });
@@ -69,4 +69,9 @@ export async function resolveSiteId(raw: unknown): Promise<number> {
   if (active.length === 1) return active[0]!.id;
   if (active.length === 0) throw new BadRequest("켜진 사이트가 없습니다. 사이트를 먼저 만들거나 켜 주세요.");
   throw new BadRequest("사이트가 여러 개라 site 가 필요합니다.");
+}
+
+/** API 용 지표 필터: ?site= 로 사이트를 고르고 나머지 조건을 읽는다. */
+export async function siteFilter(params: URLSearchParams, siteId?: number): Promise<Filter> {
+  return parseFilter(params, siteId ?? (await resolveSiteId(params.get("site"))));
 }

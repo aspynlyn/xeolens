@@ -1,5 +1,5 @@
 // 지표 조회. 뷰(v_answer_flags, v_mentions, v_citations)만 읽는다. API 와 화면이 같이 쓴다.
-// 통합 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐 계산한다.
+// 통합 값은 플랫폼별 값의 평균이 아니라 모든 답변을 합쳐 계산한다. 모든 조회는 필터의 사이트 안에서만 센다.
 import type { Platform } from "../db/schema";
 import { getDb } from "../db/client";
 import { previousPeriod, toDay, type Filter } from "./filter";
@@ -28,12 +28,12 @@ const asDate = (v: Date | string) => (v instanceof Date ? v : new Date(v));
 function where(sql: Sql, f: Filter, alias = "") {
   const col = (c: string) => sql.unsafe(alias ? `${alias}.${c}` : c);
   // drizzle 이 드라이버의 날짜 변환을 끄므로 ISO 문자열로 넘기고 형을 붙인다.
-  return sql`${col("created_at")} >= ${f.from.toISOString()}::timestamptz and ${col("created_at")} < ${f.to.toISOString()}::timestamptz
+  return sql`${col("site_id")} = ${f.siteId} and ${col("created_at")} >= ${f.from.toISOString()}::timestamptz and ${col("created_at")} < ${f.to.toISOString()}::timestamptz
     ${f.platform ? sql`and ${col("platform")} = ${f.platform}` : sql``}`;
 }
 
 export function periodOf(f: Filter): Period {
-  return { from: toDay(f.from), to: toDay(new Date(f.to.getTime() - 1)), platform: f.platform };
+  return { siteId: f.siteId, from: toDay(f.from), to: toDay(new Date(f.to.getTime() - 1)), platform: f.platform };
 }
 
 type Agg = {
@@ -80,13 +80,13 @@ const EMPTY: Agg = {
   own_citations: 0,
 };
 
-/** 켜진 브랜드 x 플랫폼별 언급. 한 답변에서 브랜드 언급은 한 줄이다(mentions 의 키). */
+/** 사이트의 켜진 브랜드 x 플랫폼별 언급. 한 답변에서 브랜드 언급은 한 줄이다(mentions 의 키). */
 function brandCells(f: Filter) {
   const { sql } = getDb();
   return sql<BrandCell[]>`
     select b.id, b.name, b.is_own, m.platform, count(m.answer_id)::int as mentions, coalesce(sum(m.rank), 0)::float8 as rank_sum
     from brands b left join v_mentions m on m.brand_id = b.id and ${where(sql, f, "m")}
-    where b.active group by b.id, b.name, b.is_own, m.platform`;
+    where b.active and b.site_id = ${f.siteId} group by b.id, b.name, b.is_own, m.platform`;
 }
 
 function platformAgg(f: Filter) {
@@ -161,7 +161,7 @@ export async function getPromptRows(f: Filter, onlyId?: number): Promise<PromptR
     sql<(Agg & { id: number; text: string; tags: string[]; active: boolean })[]>`
       select p.id, p.text, p.tags, p.active, ${sql.unsafe(AGG_COLUMNS)}
       from prompts p left join v_answer_flags v on v.prompt_id = p.id and ${where(sql, f, "v")}
-      where true ${idCond}
+      where p.site_id = ${f.siteId} ${idCond}
       group by p.id order by p.active desc, p.id`,
     sql<{ prompt_id: number; platform: Platform; answers: number; exposed: number }[]>`
       select prompt_id, platform, count(*) filter (where ok)::int as answers,
@@ -311,6 +311,7 @@ export async function getTagsReport(f: Filter): Promise<TagsReport> {
       select t.tag, count(distinct p.id)::int as prompts, ${sql.unsafe(AGG_COLUMNS)}
       from prompts p cross join unnest(p.tags) as t(tag)
       left join v_answer_flags v on v.prompt_id = p.id and ${where(sql, f, "v")}
+      where p.site_id = ${f.siteId}
       group by t.tag order by t.tag`,
   ]);
   const base = toMetrics(all);
@@ -332,11 +333,13 @@ export async function getTagsReport(f: Filter): Promise<TagsReport> {
   };
 }
 
-export async function getRuns(limit = 50): Promise<RunRow[]> {
+/** siteId 를 주면 그 사이트만 물은 실행과 전체 사이트 실행. */
+export async function getRuns(limit = 50, siteId?: number): Promise<RunRow[]> {
   const { sql } = getDb();
   const rows = await sql<
     {
       id: number;
+      site_id: number | null;
       trigger: RunRow["trigger"];
       status: RunRow["status"];
       started_at: Date | string;
@@ -345,10 +348,12 @@ export async function getRuns(limit = 50): Promise<RunRow[]> {
       done_calls: number;
       error: string | null;
     }[]
-  >`select id, trigger, status, started_at, finished_at, planned_calls, done_calls, error
-    from runs order by id desc limit ${limit}`;
+  >`select id, site_id, trigger, status, started_at, finished_at, planned_calls, done_calls, error
+    from runs ${siteId === undefined ? sql`` : sql`where site_id is null or site_id = ${siteId}`}
+    order by id desc limit ${limit}`;
   return rows.map((r) => ({
     id: r.id,
+    siteId: r.site_id,
     trigger: r.trigger,
     status: r.status,
     startedAt: asDate(r.started_at).toISOString(),

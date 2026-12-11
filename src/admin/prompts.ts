@@ -64,3 +64,9 @@ export async function updatePromptFields(id: number, patch: { tags?: string[]; a
     : await db.select().from(prompts).where(eq(prompts.id, id));
   return row ? toOut(row) : null;
 }
+
+/** 질문이 속한 사이트. 없는 질문이면 null */
+export async function siteOfPrompt(id: number): Promise<number | null> {
+  const [row] = await getDb().db.select({ siteId: prompts.siteId }).from(prompts).where(eq(prompts.id, id));
+  return row?.siteId ?? null;
+}

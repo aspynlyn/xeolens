@@ -1,15 +1,15 @@
 import { addPrompts } from "@/admin/prompts";
-import { resolveSiteId } from "@/admin/sites";
+import { resolveSiteId, siteFilter } from "@/admin/sites";
 import { asObject, optOneOf, optStringArray, reqString } from "@/admin/validate";
 import { PROMPT_SOURCES } from "@/db/schema";
-import { BadRequest, parseFilter } from "@/metrics/filter";
+import { BadRequest } from "@/metrics/filter";
 import { api, Created, jsonBody, searchParams } from "@/metrics/http";
 import { getPromptRows, periodOf } from "@/metrics/queries";
 
 export const dynamic = "force-dynamic";
 
 export const GET = api(async (req) => {
-  const f = parseFilter(searchParams(req));
+  const f = await siteFilter(searchParams(req));
   return { period: periodOf(f), prompts: await getPromptRows(f) };
 });
 

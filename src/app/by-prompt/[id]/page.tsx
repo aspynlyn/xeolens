@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { siteOfPrompt } from "@/admin/prompts";
 import { filterQuery } from "@/metrics/filter";
 import { getPromptDetail } from "@/metrics/queries";
 import { FilterBar, readFilter, SampleNote, type SearchParams } from "../../filters";
@@ -16,7 +17,10 @@ export default async function PromptDetailPage({
 }) {
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
-  const { filter, error } = await readFilter(searchParams);
+  // 질문 상세의 사이트는 질문에서 정해진다.
+  const siteId = await siteOfPrompt(id);
+  if (siteId === null) notFound();
+  const { filter, error } = await readFilter(searchParams, siteId);
   const d = await getPromptDetail(id, filter);
   if (!d) notFound();
 

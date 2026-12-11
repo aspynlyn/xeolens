@@ -10,7 +10,9 @@ export const GET = api(async (req) => {
   const raw = searchParams(req).get("limit");
   const limit = raw === null ? 50 : Number(raw);
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new BadRequest("limit 은 1~500 입니다.");
-  return { runs: await getRuns(limit) };
+  // ?site= 를 주면 그 사이트만 물은 실행과 전체 사이트 실행
+  const site = searchParams(req).get("site");
+  return { runs: await getRuns(limit, site ? await resolveSiteId(site) : undefined) };
 });
 
 // 실행 요청. 실제 실행은 worker 가 한다.
