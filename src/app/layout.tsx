@@ -7,6 +7,9 @@ import { SiteSwitch } from "./site-switch";
 import { Crumbs, NavLinks, SideMenu, SideToggle, TableLabels, THEME_INIT, ThemeSwitch } from "./ui";
 import "./globals.css";
 
+// 사이드바의 사이트 선택이 DB 를 읽으므로 빌드 때 미리 그리지 않는다(404 화면 포함). 화면은 원래 모두 요청 때 그린다.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "xeolens",
   description: "AI 답변 엔진의 브랜드 언급과 인용 출처 추적",

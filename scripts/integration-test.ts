@@ -8,7 +8,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { AuditReport, AuditRow, Overview, RunRow, CitationsReport, SettingsOut } from "../packages/types/index";
+import type { AuditReport, AuditRow, BrandOut, Overview, RunRow, CitationsReport, SettingsOut, SiteOut } from "../packages/types/index";
 
 const WEB_PORT = Number(process.env.IT_WEB_PORT) || 3517;
 const AI_PORT = Number(process.env.IT_AI_PORT) || 4517;
@@ -223,6 +223,56 @@ async function main() {
     assert.equal((await call("GET", path, READ)).status, 200, path);
   }
   console.log("✓ 나머지 읽기 API");
+
+  // 사이트 두 개: 같은 이름의 자사 브랜드를 도메인만 다르게 두고, 숫자가 사이트별로 갈리는지 본다.
+  const before = await call<Overview>("GET", "/api/v1/overview", READ);
+  const s2 = await call<SiteOut>("POST", "/api/v1/sites", WRITE, { name: "창업", url: "start.acme.test" });
+  assert.equal(s2.status, 201);
+  assert.equal(s2.json.url, "https://start.acme.test");
+  const site2 = s2.json.id;
+  const site1 = before.json.period.siteId;
+  // 켜진 사이트가 둘이면 site 없이 묻지 못한다(엉뚱한 사이트 숫자가 나가지 않게).
+  assert.equal((await call("GET", "/api/v1/overview", READ)).status, 400);
+  assert.equal((await call("POST", "/api/v1/prompts", WRITE, { prompts: [{ text: "x" }] })).status, 400);
+  // 경쟁사 볼트폰은 첫 사이트에만 있다. 같은 문장의 질문도 사이트가 다르면 따로 넣는다.
+  assert.equal((await call("POST", "/api/v1/brands", WRITE, { site: site2, name: "에이크미", isOwn: true, domains: ["start.acme.test"] })).status, 201);
+  assert.equal((await call("POST", "/api/v1/prompts", WRITE, { site: site2, prompts: [{ text: "휴대폰 어디서 사요?" }] })).status, 201);
+
+  const run2 = await call<{ id: number }>("POST", `/api/v1/runs?site=${site2}`, WRITE);
+  const done2 = await waitFor("두 번째 사이트 실행 완료", async () => {
+    const r = await call<{ runs: RunRow[] }>("GET", `/api/v1/runs?site=${site2}`, READ);
+    const row = r.json.runs.find((x) => x.id === run2.json.id);
+    return row && row.status !== "queued" && row.status !== "running" ? row : undefined;
+  });
+  assert.equal(done2.siteId, site2);
+  assert.equal(done2.plannedCalls, 4, "두 번째 사이트 질문 1개 x 플랫폼 4곳만 묻는다");
+  assert.equal(done2.status, "ok");
+
+  const ov1 = await call<Overview>("GET", `/api/v1/overview?site=${site1}`, READ);
+  const ov2 = await call<Overview>("GET", `/api/v1/overview?site=${site2}`, READ);
+  assert.deepEqual(ov1.json.sample, before.json.sample, "첫 사이트 숫자는 그대로");
+  assert.deepEqual(ov1.json.metrics, before.json.metrics);
+  assert.equal(ov2.json.period.siteId, site2);
+  assert.equal(ov2.json.sample.answers, 4);
+  assert.ok(close(ov2.json.metrics.exposure, 3 / 4), `두 번째 사이트 노출률 ${ov2.json.metrics.exposure}`);
+  assert.deepEqual(
+    ov2.json.brands.map((b) => b.name),
+    ["에이크미"],
+    "두 번째 사이트에는 그 사이트 브랜드만",
+  );
+  const brands2 = await call<{ brands: BrandOut[] }>("GET", `/api/v1/brands?site=${site2}`, READ);
+  assert.deepEqual(brands2.json.brands.map((b) => b.siteId), [site2]);
+
+  // acme.test 는 첫 사이트의 자사 도메인이지만 두 번째 사이트(start.acme.test)에는 아니다.
+  const c1 = await call<CitationsReport>("GET", `/api/v1/citations?site=${site1}`, READ);
+  const c2 = await call<CitationsReport>("GET", `/api/v1/citations?site=${site2}`, READ);
+  const typeOf = (r: CitationsReport, d: string) => r.domains.find((x) => x.domain === d || x.domain.endsWith(`.${d}`))?.type;
+  assert.equal(typeOf(c1.json, "acme.test"), "own");
+  assert.equal(typeOf(c1.json, "bolt.test"), "competitor");
+  assert.equal(typeOf(c2.json, "acme.test"), "other");
+  assert.equal(typeOf(c2.json, "bolt.test"), "other");
+  assert.equal(ov2.json.metrics.ownCitationShare, 0);
+  console.log("✓ 사이트 두 개: 실행·지표·인용이 사이트별로 갈림");
   console.log("통합 테스트 통과");
 }
 
