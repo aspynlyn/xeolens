@@ -28,6 +28,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="shell">
           <aside className="side">
             <Link href="/" className="brand">
+              <svg viewBox="0 0 128 128" width="22" height="22" aria-hidden="true">
+                <rect width="128" height="128" rx="28" fill="#0f766e" />
+                <path d="M14 14A140 140 0 0 1 114 114A140 140 0 0 1 14 14ZM14 114A140 140 0 0 1 114 14A140 140 0 0 1 14 114Z" fill="#fff" fillRule="evenodd" />
+              </svg>
               xeolens
             </Link>
             <SideMenu>

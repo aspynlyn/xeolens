@@ -114,7 +114,7 @@ a:hover { text-decoration-thickness: 2px; }
   color: var(--side-fg);
   overflow-y: auto;
 }
-.brand { padding: 0 8px; font-size: 16px; font-weight: 600; color: var(--side-fg); text-decoration: none; letter-spacing: 0.01em; }
+.brand { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 16px; font-weight: 600; color: var(--side-fg); text-decoration: none; letter-spacing: 0.01em; }
 .side-body { flex: 1; display: flex; flex-direction: column; gap: 24px; }
 .menu-btn { display: none; }
 .side nav { display: grid; gap: 20px; }
