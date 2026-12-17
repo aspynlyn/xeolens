@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // 사이트가 둘 이상일 때만 고르는 상자를 둔다. 꺼진 사이트는 그 사이트를 보고 있을 때만 목록에 남긴다.
+  // 사이트 고르는 상자는 늘 맨 위에 둔다. 꺼진 사이트는 그 사이트를 보고 있을 때만 목록에 남긴다.
   const { site, sites } = await currentSite();
   const choices = sites.filter((s) => s.active || s.id === site.id);
   return (
@@ -31,11 +31,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               xeolens
             </Link>
             <SideMenu>
-              {choices.length > 1 && (
-                <Suspense>
-                  <SiteSwitch sites={choices.map((s) => ({ id: s.id, name: s.active ? s.name : `${s.name} (꺼짐)` }))} fallback={site.id} />
-                </Suspense>
-              )}
+              <Suspense>
+                <SiteSwitch sites={choices.map((s) => ({ id: s.id, name: s.active ? s.name : `${s.name} (꺼짐)` }))} fallback={site.id} />
+              </Suspense>
               <NavLinks groups={SCREEN_GROUPS} />
               <ThemeSwitch />
               <p className="side-note">API 로 물어본 답변 기준의 근사치입니다. 사람이 앱에서 받는 답변과 다를 수 있습니다.</p>

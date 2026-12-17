@@ -4,7 +4,7 @@ export const SCREEN_GROUPS = [
   {
     label: "답변 지표",
     screens: [
-      { href: "/", label: "개요" },
+      { href: "/", label: "브랜드 개요" },
       { href: "/by-prompt", label: "질문별" },
       { href: "/citations", label: "인용 출처" },
       { href: "/tags", label: "태그별 비교" },

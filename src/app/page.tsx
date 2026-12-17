@@ -155,7 +155,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
 
   return (
     <>
-      <h1>개요</h1>
+      <h1>브랜드 개요</h1>
       {o.sample.answers + o.sample.failed === 0 && o.previous.sample.answers === 0 && (
         <p className="note">
           아직 수집한 답변이 없습니다. <Link href="/start">질문 추천</Link>에서 회사 정보로 추적할 질문을 고르고 실행해 보세요.
