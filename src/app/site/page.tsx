@@ -86,7 +86,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
       </p>
       {own.length === 0 ? (
         <p className="note err">
-          자사 브랜드에 도메인이 없어 진단할 사이트가 없습니다. <Link href="/setup">설정</Link>에서 자사 브랜드 도메인을 넣어 주세요.
+          자사 브랜드에 도메인이 없어 진단할 사이트가 없습니다. <Link href={`/setup?site=${site.id}`}>설정</Link>에서 자사 브랜드 도메인을 넣어 주세요.
         </p>
       ) : (
         <form action={requestAudit} className="inline">
@@ -298,7 +298,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
               {audits.map((a) => (
                 <tr key={a.id}>
                   <td className="r">
-                    <Link href={`/site?id=${a.id}`}>{a.id}</Link>
+                    <Link href={`/site?site=${site.id}&id=${a.id}`}>{a.id}</Link>
                   </td>
                   <td>
                     <span className={`status s-${a.status}`}>{STATUS_LABEL[a.status]}</span>

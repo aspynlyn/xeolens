@@ -158,7 +158,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
       <h1>브랜드 개요</h1>
       {o.sample.answers + o.sample.failed === 0 && o.previous.sample.answers === 0 && (
         <p className="note">
-          아직 수집한 답변이 없습니다. <Link href="/start">질문 추천</Link>에서 회사 정보로 추적할 질문을 고르고 실행해 보세요.
+          아직 수집한 답변이 없습니다. <Link href={`/start?site=${filter.siteId}`}>질문 추천</Link>에서 회사 정보로 추적할 질문을 고르고 실행해 보세요.
         </p>
       )}
       <FilterBar filter={filter} error={error} />
@@ -257,7 +257,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
             {o.brands.length === 0 && (
               <tr>
                 <td colSpan={o.byPlatform.length + 4} className="muted">
-                  켜진 브랜드가 없습니다. <Link href="/setup">설정</Link>에서 자사·경쟁사 브랜드를 추가하세요
+                  켜진 브랜드가 없습니다. <Link href={`/setup?site=${filter.siteId}`}>설정</Link>에서 자사·경쟁사 브랜드를 추가하세요
                 </td>
               </tr>
             )}
