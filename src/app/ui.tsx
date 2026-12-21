@@ -1,9 +1,9 @@
 "use client";
 // 결과 메시지를 보여주는 폼. 서버 동작이 실패하면 그 이유를 그대로 띄운다.
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import type { ActionResult } from "./actions";
+import { SiteLink } from "./site-link";
 
 export function ActionForm({
   action,
@@ -23,7 +23,7 @@ export function ActionForm({
   );
 }
 
-// 사이드바 메뉴. 지금 보는 화면을 표시한다(하위 경로 포함, 개요는 정확히 / 일 때만).
+// 사이드바 메뉴. 지금 보는 화면을 표시한다(하위 경로 포함, 개요는 정확히 / 일 때만). 링크는 지금 사이트를 달고 간다.
 type NavScreen = { href: string; label: string; also?: readonly string[] };
 
 export function NavLinks({ groups }: { groups: readonly { label: string; screens: readonly NavScreen[] }[] }) {
@@ -37,9 +37,9 @@ export function NavLinks({ groups }: { groups: readonly { label: string; screens
             const under = (h: string) => path === h || path.startsWith(`${h}/`);
             const active = s.href === "/" ? path === "/" : under(s.href) || !!s.also?.some(under);
             return (
-              <Link key={s.href} href={s.href} aria-current={active ? "page" : undefined}>
+              <SiteLink key={s.href} href={s.href} aria-current={active ? "page" : undefined}>
                 {s.label}
-              </Link>
+              </SiteLink>
             );
           })}
         </div>
@@ -58,7 +58,7 @@ export function Crumbs({ groups }: { groups: readonly { label: string; screens: 
       if (s.href === "/" ? path !== "/" : !under(s.href) && !extra) continue;
       return (
         <nav className="crumbs" aria-label="현재 위치">
-          {g.label} <span aria-hidden>›</span> {extra ? <Link href={s.href}>{s.label}</Link> : <span aria-current="page">{s.label}</span>}
+          {g.label} <span aria-hidden>›</span> {extra ? <SiteLink href={s.href}>{s.label}</SiteLink> : <span aria-current="page">{s.label}</span>}
         </nav>
       );
     }

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { SCREEN_GROUPS } from "./nav";
 import { currentSite } from "./site-context";
+import { SiteLink, SiteProvider } from "./site-link";
 import { SiteSwitch } from "./site-switch";
 import { Crumbs, NavLinks, SideMenu, SideToggle, TableLabels, THEME_INIT, ThemeSwitch } from "./ui";
 import "./globals.css";
@@ -25,31 +25,33 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
       </head>
       <body>
-        <div className="shell">
-          <aside className="side">
-            <Link href="/" className="brand">
-              <svg viewBox="0 0 128 128" width="22" height="22" aria-hidden="true">
-                <rect width="128" height="128" rx="28" fill="#0f766e" />
-                <path d="M14 14A140 140 0 0 1 114 114A140 140 0 0 1 14 14ZM14 114A140 140 0 0 1 114 14A140 140 0 0 1 14 114Z" fill="#fff" fillRule="evenodd" />
-              </svg>
-              xeolens
-            </Link>
-            <SideMenu>
-              <Suspense>
-                <SiteSwitch sites={choices.map((s) => ({ id: s.id, name: s.active ? s.name : `${s.name} (꺼짐)` }))} fallback={site.id} />
-              </Suspense>
-              <NavLinks groups={SCREEN_GROUPS} />
-              <ThemeSwitch />
-              <p className="side-note">API 로 물어본 답변 기준의 근사치입니다. 사람이 앱에서 받는 답변과 다를 수 있습니다.</p>
-            </SideMenu>
-          </aside>
-          <main>
-            <SideToggle />
-            <Crumbs groups={SCREEN_GROUPS} />
-            {children}
-            <TableLabels />
-          </main>
-        </div>
+        <SiteProvider initial={site.id}>
+          <div className="shell">
+            <aside className="side">
+              <SiteLink href="/" className="brand">
+                <svg viewBox="0 0 128 128" width="22" height="22" aria-hidden="true">
+                  <rect width="128" height="128" rx="28" fill="#0f766e" />
+                  <path d="M14 14A140 140 0 0 1 114 114A140 140 0 0 1 14 14ZM14 114A140 140 0 0 1 114 14A140 140 0 0 1 14 114Z" fill="#fff" fillRule="evenodd" />
+                </svg>
+                xeolens
+              </SiteLink>
+              <SideMenu>
+                <Suspense>
+                  <SiteSwitch sites={choices.map((s) => ({ id: s.id, name: s.active ? s.name : `${s.name} (꺼짐)` }))} />
+                </Suspense>
+                <NavLinks groups={SCREEN_GROUPS} />
+                <ThemeSwitch />
+                <p className="side-note">API 로 물어본 답변 기준의 근사치입니다. 사람이 앱에서 받는 답변과 다를 수 있습니다.</p>
+              </SideMenu>
+            </aside>
+            <main>
+              <SideToggle />
+              <Crumbs groups={SCREEN_GROUPS} />
+              {children}
+              <TableLabels />
+            </main>
+          </div>
+        </SiteProvider>
       </body>
     </html>
   );

@@ -5,23 +5,37 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { Select } from "./select";
 import { SITE_COOKIE } from "./site-cookie";
+import { useSite } from "./site-link";
 
 const remember = (id: string) => {
   document.cookie = `${SITE_COOKIE}=${id}; path=/; max-age=31536000; samesite=lax`;
 };
 
-export function SiteSwitch({ sites, fallback }: { sites: { id: number; name: string }[]; fallback: number }) {
+export function SiteSwitch({ sites }: { sites: { id: number; name: string }[] }) {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
+  // 주소의 ?site= 가 먼저, 없으면 마지막으로 본 사이트(SiteProvider). 레이아웃이 처음 넘긴 값은 화면을 옮기면 낡는다.
+  const { site: chosen, setSite } = useSite();
   const asked = params.get("site");
-  const current = asked && sites.some((s) => String(s.id) === asked) ? asked : String(fallback);
+  const valid = !!asked && sites.some((s) => String(s.id) === asked);
+  const current = valid ? asked : chosen;
 
   // 주소로 다른 사이트를 열었으면(공유 링크 등) 그 사이트를 기억해 다음 화면도 같게 한다.
-  useEffect(() => remember(current), [current]);
+  // 주소에 사이트가 없거나 틀렸으면 지금 사이트로 고쳐 둔다. 그래야 뒤로 가기로 돌아온 화면도 사이트가 주소에 남는다.
+  useEffect(() => {
+    remember(current);
+    setSite(current);
+    if (!valid) {
+      const q = new URLSearchParams(window.location.search);
+      q.set("site", current);
+      window.history.replaceState(null, "", `${window.location.pathname}?${q.toString()}`);
+    }
+  }, [current, valid, setSite]);
 
   const go = (id: string) => {
     remember(id);
+    setSite(id);
     const q = new URLSearchParams(params.toString());
     q.set("site", id);
     q.delete("id");
