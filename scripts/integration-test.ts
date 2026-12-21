@@ -1,7 +1,7 @@
 // 실제 Postgres 로 수집 흐름 전체를 한 번 돌려 본다. CI 와 로컬에서 같이 쓴다.
 //   DATABASE_URL=<빈 DB> pnpm build && pnpm test:integration
 // 하는 일: 마이그레이션 → 가짜 AI 서버·가짜 자사 사이트·web·worker 띄우기 → 쓰기 API 로 브랜드·질문 넣기
-//         → 실행 요청 → worker 가 끝낼 때까지 기다리기 → 읽기 API 응답 확인 → GEO 진단 요청과 결과 확인.
+//         → 실행 요청 → worker 가 끝낼 때까지 기다리기 → 읽기 API 응답 확인 → 사이트 진단 요청과 결과 확인.
 // 키는 필요 없다. 가짜 AI 서버가 정해진 답을 준다(scripts/fake-ai-server.ts).
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -42,7 +42,7 @@ const env = {
   SCHEDULE_INTERVAL_HOURS: "0",
   WORKER_POLL_SECONDS: "1",
   FAKE_AI_PORT: String(AI_PORT),
-  // GEO 진단은 아래 가짜 자사 사이트에서 시작한다
+  // 사이트 진단은 아래 가짜 자사 사이트에서 시작한다
   AUDIT_START_URLS: `${SITE}/`,
   AUDIT_DELAY_MS: "0",
   AUDIT_MAX_PAGES: "10",
@@ -100,10 +100,10 @@ const LONG = "에이크미 요금제 안내 ".repeat(120);
 const SITE_PAGES: Record<string, [string, string]> = {
   "/robots.txt": ["text/plain", `User-agent: *\nDisallow:\n\nUser-agent: PerplexityBot\nDisallow: /private\n\nSitemap: ${SITE}/sitemap.xml\n`],
   "/sitemap.xml": ["application/xml", `<urlset><url><loc>${SITE}/guide</loc></url><url><loc>${SITE}/private/plan</loc></url></urlset>`],
-  "/": ["text/html", `<html lang="ko"><body><p>${LONG}</p><h2>안내</h2><a href="/app">앱</a></body></html>`],
+  "/": ["text/html", `<html lang="ko"><body><p>${LONG}</p><h2>안내</h2><a href="/app">앱</a><a href="/gone">없는 페이지</a></body></html>`],
   "/guide": [
     "text/html",
-    `<html><head><script type="application/ld+json">{"@type":"Article","dateModified":"2026-11-20"}</script></head><body><h2>개통</h2><p>${LONG}</p></body></html>`,
+    `<html><head><title>에이크미 개통 안내</title><meta name="description" content="에이크미 개통 절차"><link rel="canonical" href="/guide"><script type="application/ld+json">{"@type":"Article","dateModified":"2026-11-20"}</script></head><body><h1>개통 안내</h1><h2>개통</h2><p>${LONG}</p></body></html>`,
   ],
   "/private/plan": ["text/html", `<html><head><meta name="robots" content="nosnippet"></head><body><p>${LONG}</p></body></html>`],
   "/app": ["text/html", `<html><body><div id="root"></div></body></html>`],
@@ -193,7 +193,7 @@ async function main() {
   assert.ok(cites.json.urlShifts.total > 0 && cites.json.urlShifts.rows.every((x) => x.previousCitations === 0), "직전 기간이 비어 모든 URL 이 처음 인용");
   console.log("✓ /api/v1/citations");
 
-  // GEO 진단: 가짜 자사 사이트를 자사 도메인에 넣고 진단을 돌린다.
+  // 사이트 진단: 가짜 자사 사이트를 자사 도메인에 넣고 진단을 돌린다.
   // 가짜 AI 답이 인용한 www.acme.test 페이지는 실제로 없는 주소라 연결 실패로 partial 이어야 한다.
   const ownId = (own.json as { id: number }).id;
   assert.equal((await call("PATCH", `/api/v1/brands/${ownId}`, WRITE, { domains: ["acme.test", "127.0.0.1"] })).status, 200);
@@ -201,7 +201,7 @@ async function main() {
   assert.equal((await call("POST", "/api/v1/site-audits", READ)).status, 403);
   const audit = await call<{ id: number }>("POST", "/api/v1/site-audits", WRITE);
   assert.equal(audit.status, 200);
-  const auditDone = await waitFor("GEO 진단 완료", async () => {
+  const auditDone = await waitFor("사이트 진단 완료", async () => {
     const r = await call<{ audits: AuditRow[] }>("GET", "/api/v1/site-audits", READ);
     const row = r.json.audits.find((x) => x.id === audit.json.id);
     return row && row.status !== "queued" && row.status !== "running" ? row : undefined;
@@ -215,9 +215,13 @@ async function main() {
   assert.equal(findingOf("/private/plan", "snippet_controls"), "fail");
   assert.equal(findingOf("/app", "server_text"), "fail");
   assert.equal(findingOf("/guide", "structured_data"), "pass");
+  assert.equal(findingOf("/", "seo_title"), "fail");
+  assert.equal(findingOf("/guide", "seo_canonical"), "pass");
+  assert.equal(findingOf("/", "seo_internal_links"), "fail");
+  assert.ok(report.json.seo.passRate !== null && report.json.seo.counts.fail > 0, "SEO 통과율은 따로 나와야 한다");
   assert.ok(report.json.pages.some((p) => p.cited && p.error), "인용된 자사 페이지를 먼저 읽고 실패를 남겨야 한다");
   assert.ok(report.json.passRate !== null && report.json.passRate > 0 && report.json.passRate < 1, `통과율 ${report.json.passRate}`);
-  console.log(`✓ GEO 진단 ${auditDone.id} partial, 통과율 ${(report.json.passRate! * 100).toFixed(1)}%`);
+  console.log(`✓ 사이트 진단 ${auditDone.id} partial, 통과율 ${(report.json.passRate! * 100).toFixed(1)}%`);
 
   for (const path of ["/api/v1/prompts", "/api/v1/tags", "/api/v1/brands", "/api/v1/domain-labels"]) {
     assert.equal((await call("GET", path, READ)).status, 200, path);

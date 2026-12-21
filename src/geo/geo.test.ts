@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { judgePage, judgeSite, type AuditPageInput, type SiteFacts } from "./checks";
+import { judgePage, judgeSeo, judgeSite, type AuditPageInput, type SiteFacts } from "./checks";
 import { extractPageFacts, parseSitemap, splitDirectives } from "./extract";
 import { isAllowed, parseRobots, type RobotsFetch } from "./robots";
 
@@ -139,4 +139,60 @@ test("판정: 못 읽은 페이지는 실패로 남기고 나머지 검사는 �
 test("판정: robots.txt 를 못 읽으면 사이트 실패", () => {
   assert.equal(judgeSite({ ...site(""), robots: { kind: "unreachable", status: 500 } })[0]!.result, "fail");
   assert.equal(judgeSite({ ...site(""), robots: { kind: "missing", status: 404 } })[0]!.result, "info");
+});
+
+const seoPage = (path: string, head: string, body = "<h1>제목</h1>", extra: Partial<AuditPageInput> = {}): AuditPageInput => {
+  const url = `https://acme.test${path}`;
+  const html = `<html><head>${head}</head><body>${body}</body></html>`;
+  return page("", { url, finalUrl: url, facts: extractPageFacts(url, html, { contentType: "text/html", xRobotsTag: null }), ...extra });
+};
+const meta = (title: string, desc: string, canonical: string) =>
+  `<title>${title}</title><meta name="description" content="${desc}"><link rel="canonical" href="${canonical}">`;
+
+test("추출: SEO 사실은 주석·svg 안의 태그를 세지 않는다", () => {
+  const f = seoPage("/a", `<!-- <title>주석</title> -->`, `<svg><title>아이콘</title></svg><!-- <h1>x</h1> -->`).facts!;
+  assert.equal(f.title, null);
+  assert.deepEqual(f.seo, { description: null, h1Count: 0, canonicals: [] });
+});
+
+test("SEO 판정: 정상, 없음, 중복", () => {
+  const [a, b, c, d] = judgeSeo([
+    seoPage("/a", meta("같은 제목", "설명 A", "/a")),
+    seoPage("/b", meta("같은 제목", "설명 B", "https://acme.test/b")),
+    seoPage("/c", "", "본문"),
+    // 다른 주소를 대표로 둔 변형은 제목이 같아도 중복이 아니다
+    seoPage("/a?sort=1", meta("같은 제목", "설명 A", "/a")),
+  ]);
+  assert.deepEqual(["seo_title", "seo_description", "seo_h1", "seo_canonical"].map((k) => resultOf(a!, k)), ["warn", "pass", "pass", "pass"]);
+  assert.equal(a!.find((f) => f.check === "seo_title")!.detail!.duplicates, 1);
+  assert.equal(resultOf(b!, "seo_title"), "warn");
+  assert.deepEqual(["seo_title", "seo_description", "seo_h1", "seo_canonical"].map((k) => resultOf(c!, k)), ["fail", "warn", "warn", "warn"]);
+  assert.deepEqual(["seo_title", "seo_canonical"].map((k) => resultOf(d!, k)), ["pass", "info"]);
+});
+
+test("SEO 판정: canonical 이 가리키는 곳과 깨진 내부 링크", () => {
+  const gone = page("", { url: "https://acme.test/gone", finalUrl: "https://acme.test/gone", statusCode: 404, facts: null });
+  const [toGone, otherHost, many, invalid, links, unknown] = judgeSeo([
+    seoPage("/1", meta("1", "1", "/gone")),
+    seoPage("/2", meta("2", "2", "https://other.test/2")),
+    seoPage("/3", meta("3", "3", "/3") + `<link rel="canonical" href="/x">`),
+    seoPage("/4", meta("4", "4", "")),
+    seoPage("/5", meta("5", "5", "/5"), `<h1>5</h1><a href="/gone">없는 곳</a><a href="/1">있는 곳</a><a href="/unread">안 읽은 곳</a>`),
+    seoPage("/6", meta("6", "6", "/6"), `<h1>6</h1><a href="/unread">안 읽은 곳</a>`),
+    gone,
+  ]);
+  assert.deepEqual([toGone, otherHost, many, invalid].map((f) => resultOf(f!, "seo_canonical")), ["fail", "warn", "fail", "fail"]);
+  const l = links!.find((f) => f.check === "seo_internal_links")!;
+  assert.equal(l.result, "fail");
+  assert.deepEqual(l.detail, { links: 3, checked: 2, broken: 1, urls: ["https://acme.test/gone"] });
+  assert.equal(resultOf(unknown!, "seo_internal_links"), undefined);
+});
+
+test("SEO 판정: noindex, 못 읽은 페이지, SEO 사실이 없는 옛 진단은 판정하지 않는다", () => {
+  const old = seoPage("/old", meta("옛", "옛", "/old"));
+  delete old.facts!.seo;
+  assert.deepEqual(
+    judgeSeo([seoPage("/n", `<meta name="robots" content="noindex">`), page("", { statusCode: 500, facts: null }), old]),
+    [[], [], []],
+  );
 });

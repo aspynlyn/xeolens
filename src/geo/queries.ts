@@ -1,13 +1,13 @@
-// GEO 진단 조회. API 와 화면이 같이 쓴다.
+// 사이트 진단 조회. API 와 화면이 같이 쓴다.
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { auditFindings, auditPages, siteAudits, type FindingResult } from "../db/schema";
-import type { AuditFindingOut, AuditPageOut, AuditReport, AuditRow, GeoCheck } from "../metrics/types";
-import { CHECKS, type CheckId } from "./checks";
+import type { AuditFindingOut, AuditPageOut, AuditReport, AuditRow, AuditCheck } from "../metrics/types";
+import { CHECKS, SEO_CHECKS, type CheckId } from "./checks";
 import { AI_CRAWLERS } from "./robots";
 
-// checks.ts 의 목록과 응답 타입(GeoCheck)이 어긋나면 여기서 타입 오류가 난다.
-const _sameChecks: readonly GeoCheck[] = CHECKS;
+// checks.ts 의 목록과 응답 타입(AuditCheck)이 어긋나면 여기서 타입 오류가 난다.
+const _sameChecks: readonly AuditCheck[] = CHECKS;
 void _sameChecks;
 
 type AuditDbRow = typeof siteAudits.$inferSelect;
@@ -60,12 +60,15 @@ const rateOf = (c: Counts) => {
   return judged === 0 ? null : c.pass / judged;
 };
 
-async function passRateOf(auditId: number): Promise<number | null> {
+const isSeo = (check: string) => (SEO_CHECKS as readonly string[]).includes(check);
+
+async function passRatesOf(auditId: number): Promise<{ passRate: number | null; seoPassRate: number | null }> {
   const { db } = getDb();
-  const rows = await db.select({ result: auditFindings.result }).from(auditFindings).where(eq(auditFindings.auditId, auditId));
-  const c = empty();
-  for (const r of rows) c[r.result as FindingResult]++;
-  return rateOf(c);
+  const rows = await db.select({ check: auditFindings.check, result: auditFindings.result }).from(auditFindings).where(eq(auditFindings.auditId, auditId));
+  const geo = empty();
+  const seo = empty();
+  for (const r of rows) (isSeo(r.check) ? seo : geo)[r.result as FindingResult]++;
+  return { passRate: rateOf(geo), seoPassRate: rateOf(seo) };
 }
 
 export async function getAuditReport(auditId: number): Promise<AuditReport | null> {
@@ -85,6 +88,7 @@ export async function getAuditReport(auditId: number): Promise<AuditReport | nul
   ]);
 
   const counts = empty();
+  const seoCounts = empty();
   const byCheck = new Map<CheckId, Counts>(CHECKS.map((c) => [c, empty()]));
   const byPage = new Map<number, AuditFindingOut[]>();
   const bySite = new Map<string, AuditFindingOut[]>();
@@ -92,8 +96,8 @@ export async function getAuditReport(auditId: number): Promise<AuditReport | nul
 
   for (const f of findings) {
     const result = f.result as FindingResult;
-    const out: AuditFindingOut = { check: f.check as GeoCheck, result, detail: (f.detail as Record<string, unknown> | null) ?? null };
-    counts[result]++;
+    const out: AuditFindingOut = { check: f.check as AuditCheck, result, detail: (f.detail as Record<string, unknown> | null) ?? null };
+    (isSeo(f.check) ? seoCounts : counts)[result]++;
     const perCheck = byCheck.get(f.check as CheckId);
     if (perCheck) perCheck[result]++;
     if (f.pageId === null) bySite.set(f.host, [...(bySite.get(f.host) ?? []), out]);
@@ -123,7 +127,8 @@ export async function getAuditReport(auditId: number): Promise<AuditReport | nul
     audit: toRow(audit),
     passRate: rateOf(counts),
     counts,
-    previous: prev ? { id: prev.id, passRate: await passRateOf(prev.id) } : null,
+    seo: { passRate: rateOf(seoCounts), counts: seoCounts },
+    previous: prev ? { id: prev.id, ...(await passRatesOf(prev.id)) } : null,
     checks: CHECKS.map((check) => {
       const c = byCheck.get(check)!;
       return { check, ...c, passRate: rateOf(c) };

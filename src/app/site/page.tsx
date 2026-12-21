@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { loadOwnDomains } from "@/geo/audit";
+import { SEO_CHECKS } from "@/geo/checks";
 import { getAuditReport, getAudits, latestAuditId } from "@/geo/queries";
-import type { AuditFindingOut, AuditPageOut } from "@/metrics/types";
+import type { AuditCheck, AuditFindingOut, AuditPageOut, AuditReport } from "@/metrics/types";
 import { requestAudit } from "../actions";
 import type { SearchParams } from "../filters";
 import { currentSite } from "../site-context";
@@ -18,6 +19,9 @@ import {
 } from "../format";
 
 export const dynamic = "force-dynamic";
+
+const isSeo = (check: AuditCheck) => (SEO_CHECKS as readonly string[]).includes(check);
+const isIssue = (f: AuditFindingOut) => f.result === "fail" || f.result === "warn";
 
 /** 판정 상세를 한 줄로. 값이 없으면 빈 문자열 */
 function describe(f: AuditFindingOut): string {
@@ -42,17 +46,60 @@ function describe(f: AuditFindingOut): string {
       return (d.note as string | undefined) ?? "";
     case "llms_txt":
       return d.present === null ? "확인 못 함" : d.present ? "있음" : "없음";
+    case "seo_title":
+    case "seo_description":
+      return d.missing ? "없음" : d.duplicates ? `같은 페이지 ${d.duplicates}개 더 있음` : "";
+    case "seo_h1":
+      return d.h1 === 0 ? "없음" : "";
+    case "seo_canonical":
+      return (d.note as string | undefined) ?? "";
+    case "seo_internal_links":
+      return d.broken ? `깨진 링크 ${d.broken}개: ${((d.urls as string[] | undefined) ?? []).join(", ")}` : "";
     default:
       return "";
   }
+}
+
+function CheckTable({ checks }: { checks: AuditReport["checks"] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>검사</th>
+          <th className="r r-fail">실패</th>
+          <th className="r r-warn">경고</th>
+          <th className="r r-pass">통과</th>
+          <th className="r">참고</th>
+          <th className="r">통과율</th>
+        </tr>
+      </thead>
+      <tbody>
+        {checks.map((c) => (
+          <tr key={c.check}>
+            <td>
+              {CHECK_LABEL[c.check]}
+              <div className="help">{CHECK_HELP[c.check]}</div>
+            </td>
+            <td className="r">{c.fail}</td>
+            <td className="r">{c.warn}</td>
+            <td className="r">{c.pass}</td>
+            <td className="r">{c.info}</td>
+            <td className="r">{pct(c.passRate)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 function Result({ r }: { r: string }) {
   return <span className={`result r-${r}`}>{RESULT_LABEL[r] ?? r}</span>;
 }
 
-function Issues({ page }: { page: AuditPageOut }) {
-  const issues = page.findings.filter((f) => f.result === "fail" || f.result === "warn");
+function Issues({ page, seo = false }: { page: AuditPageOut; seo?: boolean }) {
+  const own = page.findings.filter((f) => isSeo(f.check) === seo);
+  if (!own.length) return <span className="muted">–</span>;
+  const issues = own.filter(isIssue);
   if (!issues.length) return <span className="muted">문제 없음</span>;
   return (
     <ul className="chips">
@@ -76,13 +123,14 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
   const report = id ? await getAuditReport(id) : null;
   const busy = audits.some((a) => a.status === "queued" || a.status === "running");
   const cited = report?.pages.filter((p) => p.cited) ?? [];
-  const citedWithIssues = cited.filter((p) => p.findings.some((f) => f.result === "fail" || f.result === "warn"));
+  const citedWithIssues = cited.filter((p) => p.findings.some((f) => !isSeo(f.check) && isIssue(f)));
+  const seoChecks = report?.checks.filter((c) => isSeo(c.check)) ?? [];
 
   return (
     <>
-      <h1>GEO 진단</h1>
+      <h1>사이트 진단</h1>
       <p className="muted">
-        자사 사이트를 AI 검색이 읽고 인용할 수 있는지 규칙으로 봅니다. 자사 브랜드 도메인 안의 페이지만 읽고, 자바스크립트는 돌리지 않습니다.
+        자사 사이트를 AI 검색이 읽고 인용할 수 있는지 규칙으로 보고, SEO 기본 항목도 함께 검사합니다. 자사 브랜드 도메인 안의 페이지만 읽고, 자바스크립트는 돌리지 않습니다.
       </p>
       {own.length === 0 ? (
         <p className="note err">
@@ -122,14 +170,24 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
                   : "직전 비교 없음"}
               </span>
             </div>
+            <div className="card" title="SEO 기본 검사의 통과 / (통과 + 경고 + 실패). GEO 통과율과 따로 셉니다">
+              <div className="card-head">SEO 통과율</div>
+              <div className="big">{pct(report.seo.passRate)}</div>
+              <span className="muted">
+                {report.seo.passRate === null
+                  ? "이 진단에는 SEO 판정이 없음"
+                  : report.previous && deltaPct(report.seo.passRate, report.previous.seoPassRate)
+                    ? `직전 ${pct(report.previous.seoPassRate)} · ${deltaPct(report.seo.passRate, report.previous.seoPassRate)}`
+                    : "직전 비교 없음"}
+              </span>
+            </div>
             <div className="card">
-              <div className="card-head">
-                판정 <span className="n">실패 / 경고 / 통과</span>
-              </div>
+              <div className="card-head">GEO 판정</div>
               <div className="big">
                 <span className="r-fail">{report.counts.fail}</span> / <span className="r-warn">{report.counts.warn}</span> /{" "}
                 <span className="r-pass">{report.counts.pass}</span>
               </div>
+              <span className="muted">실패 / 경고 / 통과</span>
             </div>
             <div className="card" title={`최대 ${report.audit.plannedPages}쪽. robots.txt 가 이 도구를 막은 페이지도 셉니다`}>
               <div className="card-head">읽은 페이지</div>
@@ -197,34 +255,16 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
 
           <section className="block">
             <h2>검사 항목별</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>검사</th>
-                  <th className="r r-fail">실패</th>
-                  <th className="r r-warn">경고</th>
-                  <th className="r r-pass">통과</th>
-                  <th className="r">참고</th>
-                  <th className="r">통과율</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.checks.map((c) => (
-                  <tr key={c.check}>
-                    <td>
-                      {CHECK_LABEL[c.check]}
-                      <div className="help">{CHECK_HELP[c.check]}</div>
-                    </td>
-                    <td className="r">{c.fail}</td>
-                    <td className="r">{c.warn}</td>
-                    <td className="r">{c.pass}</td>
-                    <td className="r">{c.info}</td>
-                    <td className="r">{pct(c.passRate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <CheckTable checks={report.checks.filter((c) => !isSeo(c.check))} />
           </section>
+
+          {seoChecks.length > 0 && (
+            <section className="block">
+              <h2>SEO 기본 검사</h2>
+              <p className="muted">GEO 통과율에는 넣지 않습니다. noindex 페이지는 보지 않습니다.</p>
+              <CheckTable checks={seoChecks} />
+            </section>
+          )}
 
           <section className="block">
             <h2>사이트</h2>
@@ -255,7 +295,8 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
                 <tr>
                   <th>주소</th>
                   <th className="r">응답</th>
-                  <th>경고·실패</th>
+                  <th>GEO 경고·실패</th>
+                  <th>SEO 경고·실패</th>
                 </tr>
               </thead>
               <tbody>
@@ -271,6 +312,9 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
                     <td className="r">{p.skipped ? "건너뜀" : (p.statusCode ?? "–")}</td>
                     <td>
                       <Issues page={p} />
+                    </td>
+                    <td>
+                      <Issues page={p} seo />
                     </td>
                   </tr>
                 ))}

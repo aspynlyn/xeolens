@@ -6,7 +6,7 @@ import { api, searchParams } from "@/metrics/http";
 
 export const dynamic = "force-dynamic";
 
-// GEO 진단 이력(DESIGN.md 4-2절). 최신순. ?site= 를 주면 그 사이트만.
+// 사이트 진단 이력(DESIGN.md 4-2절). 최신순. ?site= 를 주면 그 사이트만.
 export const GET = api(async (req) => {
   const raw = searchParams(req).get("limit");
   const limit = raw === null ? 50 : Number(raw);

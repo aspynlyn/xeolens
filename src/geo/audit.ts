@@ -1,4 +1,4 @@
-// GEO 진단 한 번: 자사 도메인 페이지를 읽어 사실을 저장하고 판정한다. DESIGN.md 4-2절.
+// 사이트 진단 한 번: 자사 도메인 페이지를 읽어 사실을 저장하고 판정한다. DESIGN.md 4-2절.
 // - 자사 브랜드 도메인(하위 도메인 포함) 안에서만 읽는다. 다른 사이트로 넘어가면 그 페이지는 읽지 않는다.
 // - AI 답변에 인용된 자사 페이지를 먼저, 그다음 첫 페이지, 사이트맵, 링크 순으로 AUDIT_MAX_PAGES 까지.
 // - 한 번에 하나씩, AUDIT_DELAY_MS 간격으로 읽는다. robots.txt 가 이 도구를 막은 페이지는 읽지 않는다.
@@ -7,7 +7,7 @@ import { and, count, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { answers, auditFindings, auditPages, brands, citations, prompts, siteAudits } from "../db/schema";
 import { domainMatches, domainOf, normalizeDomain } from "../judge/domains";
-import { judgePage, judgeSite, RULES_VERSION, type AuditPageInput, type SiteFacts } from "./checks";
+import { judgePage, judgeSeo, judgeSite, RULES_VERSION, type AuditPageInput, type SiteFacts } from "./checks";
 import { extractPageFacts, parseSitemap, type PageFacts } from "./extract";
 import { fetchText } from "./fetch";
 import { isAllowed, parseRobots, SELF_AGENT, type RobotsFetch } from "./robots";
@@ -137,11 +137,13 @@ export async function judgeAudit(auditId: number): Promise<{ findings: number }>
 
   const rows: (typeof auditFindings.$inferInsert)[] = [];
   for (const s of sites) for (const f of judgeSite(s)) rows.push({ auditId, pageId: null, host: s.host, ...f });
-  for (const p of pages) {
-    const input = toInput(p);
+  const inputs = pages.map(toInput);
+  const seo = judgeSeo(inputs);
+  for (const [i, p] of pages.entries()) {
+    const input = inputs[i]!;
     const site = byOrigin.get(originOf(input.finalUrl ?? input.url));
     if (!site) continue; // 사이트 사실이 없으면 판정하지 않는다(실행 중단 등)
-    for (const f of judgePage(input, site)) rows.push({ auditId, pageId: p.id, host: site.host, ...f });
+    for (const f of [...judgePage(input, site), ...seo[i]!]) rows.push({ auditId, pageId: p.id, host: site.host, ...f });
   }
   await db.transaction(async (tx) => {
     await tx.delete(auditFindings).where(eq(auditFindings.auditId, auditId));

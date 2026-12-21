@@ -208,7 +208,7 @@ export type SuggestionsOut = {
   dropped: { text: string; reason: string }[];
 };
 
-// ---------- GEO 진단 (DESIGN.md 4-2절) ----------
+// ---------- 사이트 진단 (DESIGN.md 4-2절) ----------
 
 export type FindingResult = "pass" | "warn" | "fail" | "info";
 export type GeoCheck =
@@ -221,6 +221,8 @@ export type GeoCheck =
   | "structured_data"
   | "content_dates"
   | "heading_structure";
+export type SeoCheck = "seo_title" | "seo_description" | "seo_h1" | "seo_canonical" | "seo_internal_links";
+export type AuditCheck = GeoCheck | SeoCheck;
 
 export type AuditRow = {
   id: number;
@@ -235,7 +237,7 @@ export type AuditRow = {
   donePages: number;
 };
 
-export type AuditFindingOut = { check: GeoCheck; result: FindingResult; detail: Record<string, unknown> | null };
+export type AuditFindingOut = { check: AuditCheck; result: FindingResult; detail: Record<string, unknown> | null };
 
 export type AuditPageOut = {
   id: number;
@@ -252,12 +254,14 @@ export type AuditPageOut = {
 
 export type AuditReport = {
   audit: AuditRow;
-  /** 통과 / (통과 + 경고 + 실패). info 는 뺀다. 판정이 없으면 null */
+  /** GEO 검사의 통과 / (통과 + 경고 + 실패). info 는 뺀다. 판정이 없으면 null */
   passRate: number | null;
   counts: Record<FindingResult, number>;
+  /** SEO 기본 검사. 위 passRate·counts 와 섞지 않는다. SEO 검사가 없던 진단이면 passRate 가 null */
+  seo: { passRate: number | null; counts: Record<FindingResult, number> };
   /** 직전에 끝난 진단(같은 규칙 판 기준이 아닐 수 있다) */
-  previous: { id: number; passRate: number | null } | null;
-  checks: { check: GeoCheck; pass: number; warn: number; fail: number; info: number; passRate: number | null }[];
+  previous: { id: number; passRate: number | null; seoPassRate: number | null } | null;
+  checks: { check: AuditCheck; pass: number; warn: number; fail: number; info: number; passRate: number | null }[];
   /** 크롤러마다 막힌 페이지 수(ai_crawler_access 를 판정한 페이지 기준) */
   crawlers: { agent: string; platform: Platform; role: "search" | "user" | "training"; pages: number; blocked: number }[];
   sites: { host: string; findings: AuditFindingOut[] }[];
