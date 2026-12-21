@@ -1,4 +1,4 @@
-// GEO 진단 요청은 site_audits 표에 queued 로 들어온다. 실행 큐(runner/queue.ts)와 같은 방식이다.
+// 사이트 진단 요청은 site_audits 표에 queued 로 들어온다. 실행 큐(runner/queue.ts)와 같은 방식이다.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { siteAudits, sites } from "../db/schema";

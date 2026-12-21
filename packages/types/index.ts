@@ -208,7 +208,7 @@ export type SuggestionsOut = {
   dropped: { text: string; reason: string }[];
 };
 
-// ---------- GEO 진단 (DESIGN.md 4-2절) ----------
+// ---------- 사이트 진단 (DESIGN.md 4-2절) ----------
 
 export type FindingResult = "pass" | "warn" | "fail" | "info";
 export type GeoCheck =

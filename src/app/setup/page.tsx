@@ -169,7 +169,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
       <section className="block">
         <h2>사이트</h2>
         <p className="muted">
-          같은 회사라도 도메인과 손님이 다른 웹사이트는 사이트로 나눕니다. 브랜드, 질문, GEO 진단은 사이트마다 따로 두고, 지표도 사이트 안에서만
+          같은 회사라도 도메인과 손님이 다른 웹사이트는 사이트로 나눕니다. 브랜드, 질문, 사이트 진단은 사이트마다 따로 두고, 지표도 사이트 안에서만
           셉니다. 대표 주소는 질문 추천이 읽는 곳입니다. 사이트는 지우지 않고 끕니다.
         </p>
         <div className="brand-list">

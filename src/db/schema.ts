@@ -34,7 +34,7 @@ const inList = (column: string, values: readonly string[]) =>
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
-// 사이트: 같은 회사라도 도메인·손님이 다른 웹사이트. 브랜드·질문·GEO 진단은 사이트마다 따로 둔다(DESIGN.md 6절).
+// 사이트: 같은 회사라도 도메인·손님이 다른 웹사이트. 브랜드·질문·사이트 진단은 사이트마다 따로 둔다(DESIGN.md 6절).
 // 지우지 않고 active=false 로 끈다.
 export const sites = pgTable("sites", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
@@ -160,7 +160,7 @@ export const settings = pgTable("settings", {
   encrypted: boolean("encrypted").notNull().default(false),
 });
 
-// GEO 진단(DESIGN.md 4-2절). 자사 도메인 페이지를 읽어 AI 검색이 읽고 인용할 수 있는지 규칙으로 본다.
+// 사이트 진단(DESIGN.md 4-2절). 자사 도메인 페이지를 읽어 AI 검색이 읽고 인용할 수 있는지 규칙으로 본다.
 // 페이지에서 뽑은 사실(facts)과 판정(audit_findings)을 나눠 둬서, 규칙이 바뀌면 다시 읽지 않고 재판정한다.
 export const AUDIT_STATUSES = RUN_STATUSES;
 export const FINDING_RESULTS = ["pass", "warn", "fail", "info"] as const;

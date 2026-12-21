@@ -80,7 +80,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
 
   return (
     <>
-      <h1>GEO 진단</h1>
+      <h1>사이트 진단</h1>
       <p className="muted">
         자사 사이트를 AI 검색이 읽고 인용할 수 있는지 규칙으로 봅니다. 자사 브랜드 도메인 안의 페이지만 읽고, 자바스크립트는 돌리지 않습니다.
       </p>
@@ -114,7 +114,7 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
 
           <div className="cards stats">
             <div className="card" title="통과 / (통과 + 경고 + 실패). 참고 항목은 뺍니다">
-              <div className="card-head">GEO 통과율</div>
+              <div className="card-head">통과율</div>
               <div className="big key">{pct(report.passRate)}</div>
               <span className="muted">
                 {report.previous && deltaPct(report.passRate, report.previous.passRate)

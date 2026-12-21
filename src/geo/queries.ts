@@ -1,4 +1,4 @@
-// GEO 진단 조회. API 와 화면이 같이 쓴다.
+// 사이트 진단 조회. API 와 화면이 같이 쓴다.
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { auditFindings, auditPages, siteAudits, type FindingResult } from "../db/schema";

@@ -386,7 +386,7 @@ pre.text { white-space: pre-wrap; word-break: break-word; font: inherit; margin:
 .radio label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--fg); }
 input.full, textarea.full { width: 100%; }
 
-/* GEO 진단 결과 */
+/* 사이트 진단 결과 */
 .r-pass { color: var(--ok); }
 .r-warn { color: var(--warn); }
 .r-fail { color: var(--err); }

@@ -37,7 +37,7 @@ export const STATUS_LABEL: Record<string, string> = {
 export const dateTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" }) : "–";
 
-// GEO 진단(DESIGN.md 4-2절)
+// 사이트 진단(DESIGN.md 4-2절)
 export const CHECK_LABEL: Record<string, string> = {
   robots_txt: "robots.txt",
   llms_txt: "llms.txt",
