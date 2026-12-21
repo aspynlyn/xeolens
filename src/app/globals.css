@@ -392,7 +392,7 @@ input.full, textarea.full { width: 100%; }
 .r-fail { color: var(--err); }
 .r-info { color: var(--muted); }
 .result { font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
-.url { word-break: break-all; }
+.url { min-width: 220px; word-break: break-all; }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

@@ -2,7 +2,7 @@
 //   pnpm cli run [사이트 id]      수동 실행 요청(worker 가 가져간다). 사이트를 안 주면 켜진 사이트 전부
 //   pnpm cli rejudge [사이트 id]  저장된 답변의 언급을 지금 별칭으로 다시 판정. 사이트를 안 주면 전체
 //   pnpm cli audit [사이트 id]    사이트 진단 요청(worker 가 가져간다). 사이트가 하나면 생략 가능
-//   pnpm cli rejudge-geo <진단 id>  저장된 페이지 사실로 GEO 판정을 다시 만든다
+//   pnpm cli rejudge-geo <진단 id>  저장된 페이지 사실로 사이트 진단 판정을 다시 만든다
 import { rejudge as rejudgeAnswers } from "./admin/rejudge";
 import { resolveSiteId } from "./admin/sites";
 import { getDb } from "./db/client";

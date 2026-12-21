@@ -100,10 +100,10 @@ const LONG = "에이크미 요금제 안내 ".repeat(120);
 const SITE_PAGES: Record<string, [string, string]> = {
   "/robots.txt": ["text/plain", `User-agent: *\nDisallow:\n\nUser-agent: PerplexityBot\nDisallow: /private\n\nSitemap: ${SITE}/sitemap.xml\n`],
   "/sitemap.xml": ["application/xml", `<urlset><url><loc>${SITE}/guide</loc></url><url><loc>${SITE}/private/plan</loc></url></urlset>`],
-  "/": ["text/html", `<html lang="ko"><body><p>${LONG}</p><h2>안내</h2><a href="/app">앱</a></body></html>`],
+  "/": ["text/html", `<html lang="ko"><body><p>${LONG}</p><h2>안내</h2><a href="/app">앱</a><a href="/gone">없는 페이지</a></body></html>`],
   "/guide": [
     "text/html",
-    `<html><head><script type="application/ld+json">{"@type":"Article","dateModified":"2026-11-20"}</script></head><body><h2>개통</h2><p>${LONG}</p></body></html>`,
+    `<html><head><title>에이크미 개통 안내</title><meta name="description" content="에이크미 개통 절차"><link rel="canonical" href="/guide"><script type="application/ld+json">{"@type":"Article","dateModified":"2026-11-20"}</script></head><body><h1>개통 안내</h1><h2>개통</h2><p>${LONG}</p></body></html>`,
   ],
   "/private/plan": ["text/html", `<html><head><meta name="robots" content="nosnippet"></head><body><p>${LONG}</p></body></html>`],
   "/app": ["text/html", `<html><body><div id="root"></div></body></html>`],
@@ -215,6 +215,10 @@ async function main() {
   assert.equal(findingOf("/private/plan", "snippet_controls"), "fail");
   assert.equal(findingOf("/app", "server_text"), "fail");
   assert.equal(findingOf("/guide", "structured_data"), "pass");
+  assert.equal(findingOf("/", "seo_title"), "fail");
+  assert.equal(findingOf("/guide", "seo_canonical"), "pass");
+  assert.equal(findingOf("/", "seo_internal_links"), "fail");
+  assert.ok(report.json.seo.passRate !== null && report.json.seo.counts.fail > 0, "SEO 통과율은 따로 나와야 한다");
   assert.ok(report.json.pages.some((p) => p.cited && p.error), "인용된 자사 페이지를 먼저 읽고 실패를 남겨야 한다");
   assert.ok(report.json.passRate !== null && report.json.passRate > 0 && report.json.passRate < 1, `통과율 ${report.json.passRate}`);
   console.log(`✓ 사이트 진단 ${auditDone.id} partial, 통과율 ${(report.json.passRate! * 100).toFixed(1)}%`);

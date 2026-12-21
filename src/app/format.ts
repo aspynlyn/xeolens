@@ -48,6 +48,11 @@ export const CHECK_LABEL: Record<string, string> = {
   structured_data: "구조화 데이터",
   content_dates: "날짜 정보",
   heading_structure: "제목 구조",
+  seo_title: "페이지 제목",
+  seo_description: "페이지 설명",
+  seo_h1: "H1",
+  seo_canonical: "대표 주소(canonical)",
+  seo_internal_links: "내부 링크",
 };
 
 export const CHECK_HELP: Record<string, string> = {
@@ -60,6 +65,11 @@ export const CHECK_HELP: Record<string, string> = {
   structured_data: "JSON-LD 가 없으면 경고, 깨진 블록이 있으면 실패",
   content_dates: "발행일·수정일이 기계가 읽는 형태로 있는지",
   heading_structure: "본문 1000자 이상인 페이지에 H2·H3 가 있는지",
+  seo_title: "<title> 이 없으면 실패, 다른 페이지와 같으면 경고",
+  seo_description: "meta description 이 없거나 다른 페이지와 같으면 경고",
+  seo_h1: "H1 이 하나도 없으면 경고",
+  seo_canonical: "없거나 다른 호스트를 가리키면 경고, 잘못된 주소거나 열리지 않는 페이지를 가리키면 실패",
+  seo_internal_links: "이번 진단에서 읽은 페이지로 가는 링크만 봅니다. 404·410 으로 가는 링크가 있으면 실패",
 };
 
 export const RESULT_LABEL: Record<string, string> = { pass: "통과", warn: "경고", fail: "실패", info: "참고" };

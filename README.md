@@ -147,7 +147,17 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 | 페이지 응답, robots.txt | 못 읽으면 실패. robots.txt 가 서버 오류면 크롤러는 사이트 전체가 막힌 것으로 본다 |
 | llms.txt | 있는지만 표시 |
 
-통과율은 통과 / (통과 + 경고 + 실패)다. 제목·설명 길이 같은 일반 SEO 검사는 하지 않는다. 기준 전체는 [DESIGN.md](DESIGN.md) 4-2절.
+같은 페이지에서 SEO 기본 항목도 본다. 통과율은 위 검사와 섞지 않고 따로 낸다.
+
+| SEO 검사 | 판정 |
+|---|---|
+| 페이지 제목 | 없으면 실패, 다른 페이지와 같으면 경고 |
+| 페이지 설명 | 없거나 다른 페이지와 같으면 경고 |
+| H1 | 없으면 경고 |
+| 대표 주소(canonical) | 없거나 다른 호스트를 가리키면 경고, 잘못됐거나 열리지 않는 페이지를 가리키면 실패 |
+| 내부 링크 | 읽은 페이지 가운데 404·410 으로 가는 링크가 있으면 실패 |
+
+통과율은 통과 / (통과 + 경고 + 실패)다. 중복과 깨진 링크는 이번 진단에서 읽은 페이지 안에서만 찾는다. 키워드 순위, 백링크, 제목 길이는 보지 않는다. 기준 전체는 [DESIGN.md](DESIGN.md) 4-2절.
 
 ## 비용
 
@@ -257,7 +267,7 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `GET /api/v1/tags` | 태그별 비교(사분면) |
 | `GET /api/v1/runs?limit=` | 실행 기록 |
 | `GET /api/v1/site-audits?limit=` | 사이트 진단 이력 |
-| `GET /api/v1/site-audits/latest`, `/site-audits/:id` | 사이트 진단 결과(통과율, 크롤러별, 검사별, 페이지별) |
+| `GET /api/v1/site-audits/latest`, `/site-audits/:id` | 사이트 진단 결과(GEO·SEO 통과율, 크롤러별, 검사별, 페이지별) |
 | `GET /api/v1/sites`, `/sites/:id` | 사이트 목록과 하나 |
 | `GET /api/v1/brands`, `/domain-labels`, `/settings` | 설정 상태(API 키 값은 내보내지 않음) |
 

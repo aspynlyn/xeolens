@@ -1,4 +1,4 @@
-// 페이지 HTML 에서 GEO 판정에 쓸 사실만 뽑는다. 네트워크 없이 계산만 한다.
+// 페이지 HTML 에서 사이트 진단 판정에 쓸 사실만 뽑는다. 네트워크 없이 계산만 한다.
 // 서버가 준 HTML 만 본다(자바스크립트를 돌리지 않는다). AI 크롤러 대부분이 그렇게 읽기 때문이다.
 import { clean, decode } from "../suggest/site";
 
@@ -19,6 +19,8 @@ export type PageFacts = {
   metaDates: boolean;
   /** 같은 사이트로 가는 링크(절대 주소, # 뺌). 최대 200개 */
   links: string[];
+  /** SEO 기본 검사용. 이 항목이 생기기 전에 저장한 진단에는 없다 */
+  seo?: { description: string | null; h1Count: number; canonicals: string[] };
 };
 
 const MAX_LINKS = 200;
@@ -68,7 +70,16 @@ export function extractPageFacts(
 ): PageFacts {
   const base = new URL(pageUrl);
   const htmlTag = /<html\b[^>]*>/i.exec(html)?.[0];
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  // 주석이나 svg 안의 <title> 등을 페이지 제목으로 잘못 세지 않게 뺀다. 메타 태그를 body 로 흘려보내는 프레임워크가 있어 head 로 좁히지 않는다.
+  const markup = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ");
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(markup)?.[1];
+  const description = (markup.match(/<meta\b[^>]*>/gi) ?? [])
+    .filter((tag) => attr(tag, "name")?.toLowerCase() === "description")
+    .map((tag) => clean(attr(tag, "content") ?? ""))
+    .find(Boolean);
+  const canonicals = (markup.match(/<link\b[^>]*>/gi) ?? [])
+    .filter((tag) => attr(tag, "rel")?.toLowerCase().split(/\s+/).includes("canonical"))
+    .map((tag) => attr(tag, "href")?.trim() ?? "");
 
   const robotsDirectives: string[] = [];
   if (headers.xRobotsTag) robotsDirectives.push(...splitDirectives(headers.xRobotsTag));
@@ -138,6 +149,7 @@ export function extractPageFacts(
     jsonLd: { blocks, errors, types: [...types].sort(), hasDates: dates.found },
     metaDates,
     links,
+    seo: { description: description ?? null, h1Count: (markup.match(/<h1\b/gi) ?? []).length, canonicals: [...new Set(canonicals)] },
   };
 }
 
