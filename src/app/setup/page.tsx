@@ -170,8 +170,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
         <h2>사이트</h2>
         <p className="muted">
           같은 회사라도 도메인과 손님이 다른 웹사이트는 사이트로 나눕니다. 브랜드, 질문, 사이트 진단은 사이트마다 따로 두고, 지표도 사이트 안에서만
-          셉니다. 대표 주소는 질문 추천이 읽는 곳입니다. 사이트는 지우지 않고 끕니다.
+          셉니다. 대표 주소는 질문 추천이 읽고 위생 감사가 사이트를 읽기 시작하는 곳입니다. 다른 도메인으로 바꾸거나 http 와 https 를 바꾸면 다음 위생 감사는
+          지난 결과와 견주지 않습니다. 사이트는 지우지 않고 끕니다.
         </p>
+        <p className="muted">페이지 언어는 위생 감사가 html lang 을 견줄 값입니다. 비우면 있는지만 봅니다.</p>
         <div className="brand-list">
           {sites.map((s) => (
             <div key={s.id} className={s.active ? "brand-row" : "brand-row off"}>
@@ -179,6 +181,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
                 <input type="hidden" name="id" value={s.id} />
                 <input name="name" defaultValue={s.name} aria-label="사이트 이름" />
                 <input name="url" defaultValue={s.url ?? ""} placeholder="https://example.com" aria-label="대표 주소" />
+                <input name="lang" defaultValue={s.lang ?? ""} placeholder="ko" aria-label="페이지 언어" />
                 <button type="submit">저장</button>
               </ActionForm>
               <form action={setSiteActive}>
@@ -192,6 +195,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
             <ActionForm action={saveSite} className="brand-form site-form">
               <input name="name" placeholder="새 사이트 이름" aria-label="사이트 이름" />
               <input name="url" placeholder="https://example.com" aria-label="대표 주소" />
+              <input name="lang" placeholder="ko" aria-label="페이지 언어" />
               <button type="submit">추가</button>
             </ActionForm>
           </div>

@@ -8,6 +8,7 @@ Self-hosted tracker for how often AI answer engines mention your brand and which
 - 브랜드 언급·순위·인용 도메인을 규칙으로 판정한다. 같은 답변이면 언제 다시 계산해도 같은 숫자가 나온다.
 - 노출률, 언급 점유율, 평균 언급 순위, 자사 인용 비중을 기간·플랫폼별로 보여 준다.
 - 사이트 진단: 자사 사이트를 읽어 AI 검색 크롤러가 들어올 수 있는지, 인용을 막는 설정은 없는지, 자바스크립트 없이 본문이 읽히는지 등을 규칙으로 판정한다. AI 가 인용한 자사 페이지를 먼저 본다.
+- 위생 감사: 사이트맵 전체를 읽어 제목·링크·대표 주소·공유 정보의 문제를 찾고, 지난 감사 이후 새로 생긴 것을 알려 준다.
 - 데이터는 내 Postgres 에 남고, API 로 다른 시스템에 붙일 수 있다.
 
 > 같은 질문을 API 로 물었을 때의 노출을 잰다. 사람이 앱에서 받는 답과는 다를 수 있으니 숫자는 근사치로 본다.
@@ -96,6 +97,8 @@ curl -s http://localhost:3000/api/health
 | 인용 출처 | 유형별 비중, 우리 사이트가 출처에 없는 질문, 도메인 순위, URL 별 인용 수 변화 |
 | 태그별 비교 | 태그별 노출률과 자사 인용 비중을 네 칸에 나눠 봄 |
 | 사이트 진단 | 통과율(직전 진단과 비교), AI 크롤러 허용표, AI 가 인용한 페이지의 문제, 검사별·페이지별 결과, 지금 진단 |
+| 위생 감사 | 지난 감사 이후 새로 생긴 문제와 해소된 문제, 남아 있는 문제, 확인하지 못한 것, 예외, 감사 이력 |
+| 공유 미리보기 | 페이지 틀마다 한 장씩 검색 결과와 공유 카드 모양으로 봄 |
 | 실행 기록 | 상태, 실패 이유, 지금 실행 |
 | 질문 관리·설정 | 질문 켜기/끄기, API 키, 표본 수, 주기와 시각, 사이트, 브랜드, 인용 사이트 분류 |
 
@@ -157,7 +160,27 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 | 대표 주소(canonical) | 없거나 다른 호스트를 가리키면 경고, 잘못됐거나 열리지 않는 페이지를 가리키면 실패 |
 | 내부 링크 | 읽은 페이지 가운데 404·410 으로 가는 링크가 있으면 실패 |
 
-통과율은 통과 / (통과 + 경고 + 실패)다. 중복과 깨진 링크는 이번 진단에서 읽은 페이지 안에서만 찾는다. 키워드 순위, 백링크, 제목 길이는 보지 않는다. 기준 전체는 [DESIGN.md](DESIGN.md) 4-2절.
+통과율은 통과 / (통과 + 경고 + 실패)다. 중복과 깨진 링크는 이번 진단에서 읽은 페이지 안에서만 찾는다. 키워드 순위와 백링크는 보지 않는다. 기준 전체는 [DESIGN.md](DESIGN.md) 4-2절.
+
+## 위생 감사
+
+사이트 진단이 끝나면 이어서 돈다. 사이트맵의 모든 페이지와 거기서 링크한 내부 페이지를 읽어, 지난 감사 이후 **새로 생긴 문제**를 먼저 보여준다. LLM 없이 규칙 33개로 판정하고, 사이트 진단의 통과율에는 넣지 않는다.
+
+| 묶음 | 보는 것 |
+|---|---|
+| 사이트맵·robots.txt | 열리지 않거나 넘어가거나 막힌 주소, 수정일, 사이트맵에 빠진 페이지, 갑자기 줄어든 페이지 수 |
+| 링크 | 깨진 내부 링크, 다른 곳으로 넘어가는 링크, 들어오는 링크가 없는 페이지 |
+| 제목·설명 | 없음, 첫 페이지와 같음, 다른 페이지와 같음, 너무 길거나 짧음 |
+| 대표 주소 | 없음, 다른 사이트나 다른 페이지, 열리지 않는 페이지 |
+| 그 밖 | H1, 페이지 언어, 공유 제목·이미지, 같은 틀의 다른 페이지에는 있는 구조화 데이터 |
+
+- 처음 도는 감사는 비교할 것이 없어 기준으로만 삼는다. 다음 감사부터 새로 생김·해소를 가른다.
+- 이번에 확인하지 못한 페이지(응답 없음, 5xx·403 등)의 지난 문제는 해소로 세지 않고 "보류"로 남긴다. 지난 감사가 보지 못한 곳에서 나온 문제는 "새로 생김"이 아니라 "남아 있음"으로 센다. 사이트맵을 못 읽거나 응답 없는 페이지가 많으면 감사를 실패로 닫고, 다음 비교에도 쓰지 않는다.
+- 설정 화면의 사이트에 **대표 주소**와 **페이지 언어**(예: `ko`)를 넣는다. 대표 주소를 비우면 첫 자사 도메인을 `https` 로 읽고, 언어를 비우면 `html lang` 이 있는지만 본다. 대표 주소의 도메인이나 http/https 가 바뀌면 다음 감사는 지난 결과와 비교하지 않는다.
+- 의도한 문제는 화면의 예외에 규칙·경로·이유·기한을 넣어 숨긴다. 경로에 페이지 주소를 그대로 붙여 넣어도 된다(# 뒤와 `?page=N` 이 아닌 쿼리는 뗀다). 사이트 전체 문제(사이트맵 축소, robots.txt 의 Sitemap 줄 없음)는 경로를 `@site` 로 적는다. 지난 기한은 받지 않는다.
+- **기본으로 켜져 있고** 한 번에 2000쪽까지 읽는다. `AUDIT_DELAY_MS` 간격으로 하나씩 읽으므로 800쪽이면 15분쯤 걸린다(어림). 그동안 질문 실행은 기다린다. 끄려면 web 과 worker 둘 다에 `AUDIT_HYGIENE_MAX_PAGES=0` 을 준다(compose 는 `.env` 에 넣으면 된다).
+- **공유 미리보기** 화면은 저장된 감사에서 페이지 틀마다 한 장씩 뽑아 검색 결과와 메신저 공유 카드 모양으로 보여준다.
+- `AUDIT_WEBHOOK_URL` 을 주면 감사가 끝날 때마다 요약을 보낸다(Slack Incoming Webhook 형식). `PUBLIC_URL` 을 같이 주면 리포트 링크가 붙는다. 보내기 전에 worker 가 꺼지면 다음에 켜질 때 보낸다.
 
 ## 비용
 
@@ -187,6 +210,9 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 | `AUDIT_MAX_PAGES` | 사이트 진단 한 번에 읽을 최대 페이지 수. 기본 50 |
 | `AUDIT_DELAY_MS` | 사이트 진단에서 요청 사이 간격(ms). 기본 500 |
 | `AUDIT_START_URLS` | 사이트 진단 시작 주소(쉼표로 여럿). 첫 페이지가 루트가 아닐 때. 자사 도메인이어야 한다 |
+| `AUDIT_HYGIENE_MAX_PAGES` | 위생 감사 한 번에 읽을 최대 페이지 수. 기본 2000. 사이트맵이 이보다 크면 감사를 멈춘다. 0 이면 끈다 |
+| `AUDIT_WEBHOOK_URL` | 위생 감사 결과를 보낼 웹훅 주소(Slack Incoming Webhook 형식). 비우면 보내지 않는다. 모든 사이트가 같이 쓴다 |
+| `PUBLIC_URL` | 이 도구를 여는 주소(예: `https://xeolens.acme.test`). 알림에 링크를 넣을 때 쓴다 |
 | `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
 | `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |
 | `SCHEDULE_HOUR` | 정기 실행 시각(0~23). 주면 간격을 일 단위로 올려 그날 그 시각 이후에 돈다. 그 시각에 꺼져 있었으면 켜진 뒤 바로 돈다. 비우면 시각 상관없음 |
@@ -268,12 +294,16 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `GET /api/v1/runs?limit=` | 실행 기록 |
 | `GET /api/v1/site-audits?limit=` | 사이트 진단 이력 |
 | `GET /api/v1/site-audits/latest`, `/site-audits/:id` | 사이트 진단 결과(GEO·SEO 통과율, 크롤러별, 검사별, 페이지별) |
+| `GET /api/v1/hygiene-runs?limit=` | 위생 감사 이력 |
+| `GET /api/v1/hygiene-runs/latest`, `/hygiene-runs/:id` | 위생 감사 결과. id 는 진단 id. latest 는 실패한 감사도 포함하고, 그때 `summary` 는 null |
+| `GET /api/v1/hygiene-runs/latest/preview`, `/hygiene-runs/:id/preview` | 공유 미리보기. 판정이 끝난 감사만 |
+| `GET /api/v1/hygiene-exceptions` | 위생 감사 예외 |
 | `GET /api/v1/sites`, `/sites/:id` | 사이트 목록과 하나 |
 | `GET /api/v1/brands`, `/domain-labels`, `/settings` | 설정 상태(API 키 값은 내보내지 않음) |
 
 지표 요청 공통 쿼리: `site`, `from`, `to`(YYYY-MM-DD, `to` 포함), `platform`. 기본은 최근 7일. 응답의 `period.siteId` 가 어느 사이트 숫자인지 알려 준다.
 
-`site` 는 사이트 id 다. 켜진 사이트가 하나면 생략해도 그 사이트로 보고, 둘 이상이면 빠뜨렸을 때 400 을 준다(엉뚱한 사이트 숫자가 나가지 않게). `/brands`, `/runs`, `/site-audits` 도 `?site=` 로 거를 수 있고, `/prompts/:id` 는 질문의 사이트를 쓴다.
+`site` 는 사이트 id 다. 켜진 사이트가 하나면 생략해도 그 사이트로 보고, 둘 이상이면 빠뜨렸을 때 400 을 준다(엉뚱한 사이트 숫자가 나가지 않게). `/brands`, `/runs`, `/site-audits`, `/hygiene-runs` 도 `?site=` 로 거를 수 있고, `/prompts/:id` 는 질문의 사이트를 쓴다.
 
 쓰기
 
@@ -281,8 +311,8 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 
 | 요청 | 본문 |
 |---|---|
-| `POST /api/v1/sites` | `{ "name", "url"? }` |
-| `PATCH /api/v1/sites/:id` | `{ "name"?, "url"?, "active"? }` 지우지 않고 끈다 |
+| `POST /api/v1/sites` | `{ "name", "url"?, "lang"? }` |
+| `PATCH /api/v1/sites/:id` | `{ "name"?, "url"?, "lang"?, "active"? }` 지우지 않고 끈다 |
 | `POST /api/v1/prompts` | `{ "site"?, "prompts": [{ "text", "tags"?, "source"? }] }` 같은 사이트에 이미 있는 질문은 건너뛴다 |
 | `PATCH /api/v1/prompts/:id` | `{ "tags"?, "active"? }` 문구는 바꾸지 않는다(끄고 새로 만든다) |
 | `POST /api/v1/brands` | `{ "site"?, "name", "isOwn"?, "aliases"?, "domains"? }` |
@@ -292,9 +322,11 @@ docker run --rm --env-file .env ghcr.io/aspynlyn/xeolens:<버전> migrate
 | `POST /api/v1/suggestions` | `{ "companyName", "industry", "website"?, "competitors"?, "method"? }` 후보만 돌려준다 |
 | `POST /api/v1/runs` | 실행 요청. `?site=` 면 그 사이트만, 없으면 켜진 사이트 전부. 외부 cron 은 `?trigger=schedule` |
 | `POST /api/v1/rejudge` | 저장된 답변 다시 판정. `?site=` 면 그 사이트만 |
-| `POST /api/v1/site-audits` | 사이트 진단 요청. 사이트는 `?site=`. 외부 cron 은 `?trigger=schedule` |
+| `POST /api/v1/site-audits` | 사이트 진단 요청. 끝나면 위생 감사가 이어서 돈다. 사이트는 `?site=`. 외부 cron 은 `?trigger=schedule` |
+| `POST /api/v1/hygiene-exceptions` | `{ "site"?, "rule", "path", "reason", "until"? }` 다음 감사부터 적용 |
+| `PATCH /api/v1/hygiene-exceptions/:id` | `{ "active"?, "reason"?, "until"? }` 규칙과 경로는 바꾸지 않는다(끄고 새로 만든다) |
 
-API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 도구)나 자체 화면에서만 넣는다.
+API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 도구)나 자체 화면에서만 넣는다. 위생 감사 웹훅 주소는 환경 변수로만 넣는다.
 
 외부 cron(예: Kubernetes CronJob)으로 돌리려면 `SCHEDULE_INTERVAL_HOURS=0` 으로 내부 예약을 끄고 `POST /api/v1/runs?trigger=schedule` 을 부른다.
 
@@ -306,6 +338,7 @@ API 키는 API 로 받지 않는다. 환경 변수(운영은 시크릿 관리 �
 - Gemini 출처 주소는 구글 리다이렉트 주소라 실제 주소로 풀어서 저장한다. 풀지 못하면 리다이렉트 주소가 그대로 남는다.
 - 구글 AI 개요, 네이버 AI 브리핑 등 공식 API 가 없는 곳은 수집하지 않는다.
 - 사이트 진단은 서버가 준 HTML 만 본다. 자바스크립트로 그리는 내용은 본문으로 세지 않는다(AI 크롤러 대부분과 같다). 크롤러가 실제로 들어왔는지(서버 로그)는 보지 않는다.
+- 위생 감사는 쿼리로 페이지를 가르는 사이트(`/view?id=1`)를 한 페이지로 본다(`?page=N` 만 구분). 압축된 사이트맵(`.xml.gz`)은 읽지 못해 실패로 남긴다. robots.txt 가 계속 막거나 늘 상한 밖인 페이지의 지난 문제는 예외를 넣을 때까지 보류로 남는다. 읽히던 페이지가 로그인 필요(401·403) 등으로 바뀌면, 그 무렵 보류된 중복·링크 문제도 그 페이지가 다시 열리거나 사이트에서 빠질 때까지 남는다.
 - Perplexity·Claude 수집기는 공식 문서(2026-11~12)를 따라 만들었고, ChatGPT·Gemini 수집기는 실제 키로 확인했다. 문제를 찾으면 이슈로 알려 주면 좋겠다.
 - 화면에는 로그인이 없다. 키·브랜드·질문을 바꿀 수 있으므로 공개망에 그대로 열지 말고 사내망, VPN, 앞단 인증 뒤에 둔다.
 
@@ -326,7 +359,7 @@ pnpm dev:gateway   # AI 게이트웨이를 거쳐 부른다(AI_GATEWAY_URL, AI_G
 - 하나씩 띄우려면 `pnpm dev`, `pnpm worker`(둘 다 `DATABASE_URL` 필요).
 
 - 키 없이 수집 흐름을 돌려 보려면 가짜 API 서버를 띄우고 `OPENAI_BASE_URL` 등을 그 주소로 준다: `pnpm tsx scripts/fake-ai-server.ts`
-- 통합 테스트: 빈 DB 를 `DATABASE_URL` 로 주고 `pnpm build && pnpm test:integration`. 마이그레이션, 가짜 AI 서버로 수집 1회, API 응답까지 확인한다. CI 는 이것과 함께 마이그레이션 누락 검사, 이미지 빌드 후 `/api/health` 확인을 돌린다.
+- 통합 테스트: 빈 DB 를 `DATABASE_URL` 로 주고 `pnpm build && pnpm test:integration`. 마이그레이션, 가짜 AI 서버로 수집 1회, API 응답, 가짜 사이트로 사이트 진단과 위생 감사까지 확인한다. CI 는 이것과 함께 마이그레이션 누락 검사, 이미지 빌드 후 `/api/health` 확인을 돌린다.
 - 테이블은 Drizzle 스키마에서 `pnpm db:generate` 로, 지표 뷰는 `drizzle-kit generate --custom` 으로 만든 SQL 마이그레이션에 직접 쓴다.
 - 스택: Next.js, TypeScript, Drizzle, Postgres. 이미지 하나에 역할 둘(web, worker).
 

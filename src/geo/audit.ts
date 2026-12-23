@@ -28,6 +28,10 @@ export function auditLimits(env = process.env) {
   return {
     maxPages: positive(env.AUDIT_MAX_PAGES, 50, 1000),
     delayMs: positive(env.AUDIT_DELAY_MS, 500, 60_000, true),
+    // 읽을 때 검사한다. 이 값이 틀려도 먼저 도는 사이트 진단까지 실패하지 않게.
+    get hygieneMaxPages() {
+      return positive(env.AUDIT_HYGIENE_MAX_PAGES, 2000, 50_000, true);
+    },
   };
 }
 
@@ -37,11 +41,13 @@ export async function loadOwnDomains(siteId: number): Promise<string[]> {
   const rows = await db
     .select({ domains: brands.domains })
     .from(brands)
-    .where(and(eq(brands.siteId, siteId), eq(brands.isOwn, true), eq(brands.active, true)));
+    .where(and(eq(brands.siteId, siteId), eq(brands.isOwn, true), eq(brands.active, true)))
+    // 첫 도메인이 위생 감사의 시작 주소가 되므로, 브랜드를 고쳐도 순서가 바뀌지 않게 한다.
+    .orderBy(brands.id);
   return [...new Set(rows.flatMap((r) => r.domains.map(normalizeDomain)).filter(Boolean))];
 }
 
-const isOwn = (own: readonly string[], url: string) => {
+export const isOwn = (own: readonly string[], url: string) => {
   const d = domainOf(url);
   return d !== null && own.some((base) => domainMatches(d, base));
 };
@@ -58,13 +64,15 @@ function normalizeUrl(raw: string, base?: string): string | null {
   }
 }
 
-async function loadSite(origin: string): Promise<SiteFacts> {
+export async function fetchRobots(origin: string): Promise<RobotsFetch> {
   const r = await fetchText(`${origin}/robots.txt`, "text/plain", SMALL_MAX_BYTES);
-  let robots: RobotsFetch;
-  if (r.status === 200 && r.body !== null) robots = { kind: "ok", body: r.body };
-  else if (r.status !== null && r.status >= 400 && r.status < 500) robots = { kind: "missing", status: r.status };
-  else robots = { kind: "unreachable", status: r.status, error: r.error ?? undefined };
+  if (r.status === 200 && r.body !== null) return { kind: "ok", body: r.body };
+  if (r.status !== null && r.status >= 400 && r.status < 500) return { kind: "missing", status: r.status };
+  return { kind: "unreachable", status: r.status, error: r.error ?? undefined };
+}
 
+async function loadSite(origin: string): Promise<SiteFacts> {
+  const robots = await fetchRobots(origin);
   const l = await fetchText(`${origin}/llms.txt`, "text/plain", 1000);
   const llmsTxt =
     l.status === 200 ? !l.contentType?.includes("html") : l.status !== null && l.status >= 400 && l.status < 500 ? false : null;

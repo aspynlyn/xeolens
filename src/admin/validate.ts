@@ -59,6 +59,7 @@ export function optOneOf<T extends string>(o: Obj, field: string, values: readon
 
 export function idParam(raw: string | undefined): number {
   const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw new BadRequest("id 가 올바르지 않습니다.");
+  // id 칸은 int4 라 더 큰 값은 쿼리가 실패한다.
+  if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) throw new BadRequest("id 가 올바르지 않습니다.");
   return id;
 }

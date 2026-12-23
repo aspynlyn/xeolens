@@ -31,7 +31,10 @@ function attr(tag: string, name: string): string | null {
   return decode(m[2] ?? m[3] ?? m[4] ?? "");
 }
 
-function collectTypes(node: unknown, out: Set<string>, dates: { found: boolean }): void {
+/** JSON 의 \u0000 과 짝 없는 서로게이트는 풀린 뒤에야 드러나고, Postgres jsonb 가 받지 않는다 */
+const storable = (s: string) => s.replaceAll("\0", "").toWellFormed();
+
+export function collectTypes(node: unknown, out: Set<string>, dates: { found: boolean }): void {
   if (Array.isArray(node)) {
     for (const n of node) collectTypes(n, out, dates);
     return;
@@ -39,8 +42,8 @@ function collectTypes(node: unknown, out: Set<string>, dates: { found: boolean }
   if (!node || typeof node !== "object") return;
   const obj = node as Record<string, unknown>;
   const t = obj["@type"];
-  if (typeof t === "string") out.add(t);
-  else if (Array.isArray(t)) for (const x of t) if (typeof x === "string") out.add(x);
+  if (typeof t === "string") out.add(storable(t));
+  else if (Array.isArray(t)) for (const x of t) if (typeof x === "string") out.add(storable(x));
   if (typeof obj.datePublished === "string" || typeof obj.dateModified === "string") dates.found = true;
   for (const [k, v] of Object.entries(obj)) if (k !== "@context") collectTypes(v, out, dates);
 }

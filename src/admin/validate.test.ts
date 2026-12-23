@@ -11,6 +11,7 @@ it("틀린 필드를 짚어 400 을 낸다", () => {
   assert.throws(() => optInt({ n: 1.5 }, "n", 1, 20), /정수/);
   assert.throws(() => optOneOf({ t: "x" }, "t", ["a", "b"] as const), /a, b/);
   assert.throws(() => idParam("abc"), /id/);
+  assert.throws(() => idParam("99999999999"), /id/);
 });
 
 it("정상 값은 다듬어 돌려준다", () => {

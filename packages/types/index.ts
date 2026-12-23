@@ -158,8 +158,10 @@ export type PromptOut = {
 export type SiteOut = {
   id: number;
   name: string;
-  /** 대표 주소. 질문 추천이 읽는 곳 */
+  /** 대표 주소. 질문 추천이 읽고 위생 감사가 시작하는 곳. null 이면 위생 감사는 첫 자사 도메인에서 시작한다 */
   url: string | null;
+  /** 페이지 언어(html lang 앞부분, 예: ko). null 이면 위생 감사가 lang 이 있는지만 본다 */
+  lang: string | null;
   active: boolean;
 };
 
@@ -266,4 +268,92 @@ export type AuditReport = {
   crawlers: { agent: string; platform: Platform; role: "search" | "user" | "training"; pages: number; blocked: number }[];
   sites: { host: string; findings: AuditFindingOut[] }[];
   pages: AuditPageOut[];
+};
+
+// ---------- 위생 감사 (DESIGN.md 4-4절) ----------
+
+export type HygieneSeverity = "error" | "warn" | "info";
+export type HygieneState = "new" | "open" | "carried" | "resolved" | "suppressed" | "newly_suppressed";
+export type HygieneRule =
+  | "sitemap_size_drop" | "robots_txt_no_sitemap"
+  | "sitemap_url_not_200" | "sitemap_url_redirect" | "sitemap_url_disallowed" | "noindex_in_sitemap"
+  | "sitemap_lastmod_missing" | "sitemap_lastmod_future" | "sitemap_missing_for_linked" | "orphan_no_inbound"
+  | "link_target_broken" | "link_target_redirect"
+  | "title_missing" | "title_default_fallback" | "desc_missing" | "desc_default_fallback"
+  | "title_duplicate" | "desc_duplicate"
+  | "title_width_long" | "title_width_short" | "desc_width_long" | "desc_width_short"
+  | "canonical_missing" | "canonical_not_self" | "canonical_bad_host" | "canonical_to_non200"
+  | "h1_missing" | "h1_multiple" | "html_lang_missing"
+  | "og_title_missing" | "og_fallback_on_content" | "og_image_broken" | "structured_data_missing";
+
+export type HygieneSummary = {
+  sitemap: number;
+  /** 첫 경로 조각별 사이트맵 수. 다음 감사가 줄어든 곳을 설명할 때 쓴다 */
+  sitemapTop: Record<string, number>;
+  crawled: number;
+  /** 새로 생긴 것과 남아 있는 것만 센다. 보류·예외는 뺀다 */
+  error: number; warn: number; info: number;
+  new: number; open: number; resolved: number; carried: number;
+  suppressed: number; newlySuppressed: number;
+  /** 응답을 못 받았거나, 5xx·403 처럼 내용을 볼 수 없었거나, robots 로 읽지 않은 페이지 */
+  unjudged: number;
+  /** 위 목록 앞 100개 */
+  unjudgedPages: { path: string; reason: string }[];
+  /** 전에 읽은 적이 있는데 그 뒤로 못 읽고 있는 페이지. 다음 감사가 보류한 문제를 이어 갈지 정할 때 쓴다 */
+  lostPages: string[];
+  /** 위와 같되, 링크를 못 읽고 있는 사이트맵 페이지 */
+  lostSources: string[];
+  uncrawledLinks: number;
+  skippedRules: { rule: HygieneRule; reason: string }[];
+  notes: string[];
+  exceptionHits: { id: number; hits: number }[];
+};
+
+export type HygieneRunOut = {
+  auditId: number;
+  siteId: number;
+  trigger: "schedule" | "manual";
+  status: "running" | "ok" | "partial" | "failed";
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  base: string | null;
+  /** 비교한 지난 감사. null 이면 견줄 감사가 없어(첫 감사, 감사한 주소가 바뀜) 새 문제를 가리지 않는다 */
+  baselineAuditId: number | null;
+  rulesVersion: number;
+  summary: HygieneSummary | null;
+  notifiedAt: string | null;
+  /** 못 보낸 이유. 아직 보내기 전이면 "아직 보내지 않음" */
+  notifyError: string | null;
+};
+
+export type HygieneFindingOut = {
+  rule: HygieneRule; severity: HygieneSeverity;
+  scope: string; template: string; state: HygieneState; detail: string | null;
+};
+export type HygieneReport = { run: HygieneRunOut; findings: HygieneFindingOut[] };
+
+export type HygieneExceptionOut = {
+  id: number; siteId: number; rule: HygieneRule | "*"; path: string;
+  reason: string; until: string | null; active: boolean; createdAt: string;
+};
+
+export type PreviewCard = {
+  path: string; url: string; template: string;
+  /** 같은 틀의 페이지 수 */
+  members: number;
+  title: string; description: string;
+  ogTitle: string; ogDescription: string; ogImage: string;
+  image: "ok" | "missing" | "broken" | "unknown";
+};
+export type HygienePreview = {
+  auditId: number; base: string;
+  cards: PreviewCard[];
+  /** 상한 40장에서 잘린 틀 수 */
+  truncated: number;
+  /** 보여 줄 수 있는 페이지가 없는 틀 수 */
+  skippedTemplates: number;
+  /** 공유하면 첫 페이지와 같은 카드가 나오는 페이지(앞 40개) */
+  sameAsHome: PreviewCard[];
+  sameAsHomeTotal: number;
 };

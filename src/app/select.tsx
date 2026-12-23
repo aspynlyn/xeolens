@@ -36,6 +36,11 @@ export function Select({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
+  // 목록이 길어 스크롤될 때 키보드로 옮긴 항목이 보이게 한다.
+  useEffect(() => {
+    if (open) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+
   const show = () => {
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setOpen(true);

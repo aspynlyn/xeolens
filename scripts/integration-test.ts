@@ -1,14 +1,21 @@
 // 실제 Postgres 로 수집 흐름 전체를 한 번 돌려 본다. CI 와 로컬에서 같이 쓴다.
 //   DATABASE_URL=<빈 DB> pnpm build && pnpm test:integration
 // 하는 일: 마이그레이션 → 가짜 AI 서버·가짜 자사 사이트·web·worker 띄우기 → 쓰기 API 로 브랜드·질문 넣기
-//         → 실행 요청 → worker 가 끝낼 때까지 기다리기 → 읽기 API 응답 확인 → 사이트 진단 요청과 결과 확인.
+//         → 실행 요청 → worker 가 끝낼 때까지 기다리기 → 읽기 API 응답 확인 → 사이트 진단 요청과 결과 확인
+//         → 사이트를 고치고 망가뜨리며 위생 감사의 비교·보류·실패·예외·알림 확인.
 // 키는 필요 없다. 가짜 AI 서버가 정해진 답을 준다(scripts/fake-ai-server.ts).
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { AuditReport, AuditRow, BrandOut, Overview, RunRow, CitationsReport, SettingsOut, SiteOut } from "../packages/types/index";
+import postgres from "postgres";
+import type {
+  AuditReport, AuditRow, BrandOut, CitationsReport, HygieneExceptionOut, HygienePreview, HygieneReport, HygieneRunOut, HygieneState,
+  Overview, RunRow, SettingsOut, SiteOut,
+} from "../packages/types/index";
+import { loadOwnDomains } from "../src/geo/audit";
+import { NOTICE_PENDING } from "../src/geo/hygiene/notify";
 
 const WEB_PORT = Number(process.env.IT_WEB_PORT) || 3517;
 const AI_PORT = Number(process.env.IT_AI_PORT) || 4517;
@@ -46,14 +53,17 @@ const env = {
   AUDIT_START_URLS: `${SITE}/`,
   AUDIT_DELAY_MS: "0",
   AUDIT_MAX_PAGES: "10",
+  AUDIT_HYGIENE_MAX_PAGES: "",
+  AUDIT_WEBHOOK_URL: `${SITE}/hook`,
+  PUBLIC_URL: BASE,
   PORT: String(WEB_PORT),
 };
 
 const children: ChildProcess[] = [];
 
-function start(name: string, cmd: string, args: string[]): ChildProcess {
+function start(name: string, cmd: string, args: string[], extra: Record<string, string> = {}): ChildProcess {
   // pnpm 밑에 next·tsx 가 또 뜨므로 프로세스 묶음으로 띄워 끝날 때 묶음째 끈다.
-  const child = spawn(cmd, args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const child = spawn(cmd, args, { env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   for (const stream of [child.stdout, child.stderr]) {
     if (stream) createInterface({ input: stream }).on("line", (line) => console.log(`  [${name}] ${line}`));
   }
@@ -108,11 +118,201 @@ const SITE_PAGES: Record<string, [string, string]> = {
   "/private/plan": ["text/html", `<html><head><meta name="robots" content="nosnippet"></head><body><p>${LONG}</p></body></html>`],
   "/app": ["text/html", `<html><body><div id="root"></div></body></html>`],
 };
-const site = createServer((req, res) => {
-  const page = SITE_PAGES[(req.url ?? "/").split("?")[0]!];
+/** 경로 → 일부러 내는 장애. drop 은 응답 없이 연결을 끊고, hang 은 붙잡고 답하지 않는다 */
+const faults: Record<string, "drop" | "hang" | number> = {};
+/** 위생 감사 웹훅으로 받은 글 */
+const notices: string[] = [];
+const site = createServer(async (req, res) => {
+  const path = (req.url ?? "/").split("?")[0]!;
+  if (path === "/hook" && req.method === "POST") {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (faults[path] === "hang") return;
+    notices.push((JSON.parse(body) as { text: string }).text);
+    return void res.writeHead(200).end();
+  }
+  const fault = faults[path];
+  if (fault === "drop") return void req.socket.destroy();
+  if (fault === "hang") return;
+  if (fault) return void res.writeHead(fault).end();
+  const page = SITE_PAGES[path];
   if (!page) return void res.writeHead(404).end();
   res.writeHead(200, { "content-type": `${page[0]}; charset=utf-8` }).end(page[1]);
 });
+
+/** 위생 감사가 끝나 알림까지 보낼 때까지 기다린다 */
+async function hygieneDone(id: number): Promise<HygieneReport> {
+  await waitFor(`위생 감사 ${id} 완료`, async () => {
+    const r = await call<{ runs: HygieneRunOut[] }>("GET", "/api/v1/hygiene-runs", READ);
+    const row = r.json.runs.find((x) => x.auditId === id);
+    return row && row.status !== "running" && (row.notifiedAt || (row.notifyError && row.notifyError !== NOTICE_PENDING)) ? row : undefined;
+  });
+  return (await call<HygieneReport>("GET", `/api/v1/hygiene-runs/${id}`, READ)).json;
+}
+
+async function requestAudit(): Promise<number> {
+  const r = await call<{ id: number }>("POST", "/api/v1/site-audits", WRITE);
+  assert.equal(r.status, 200);
+  return r.json.id;
+}
+
+async function stop(child: ChildProcess, signal: NodeJS.Signals) {
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  process.kill(-child.pid!, signal);
+  await exited;
+}
+
+const inState = (r: HygieneReport, state: HygieneState) => r.findings.filter((f) => f.state === state).map((f) => `${f.rule}#${f.scope}`);
+
+/** 첫 진단에 딸린 위생 감사부터 시작해, 가짜 사이트를 바꿔 가며 지난 감사와의 비교를 본다 */
+async function checkHygiene(siteId: number, firstId: number, worker: ChildProcess) {
+  const first = await hygieneDone(firstId);
+  assert.equal(first.run.status, "ok", `위생 감사 상태: ${first.run.status} ${first.run.error ?? ""}`);
+  assert.equal(first.run.base, SITE);
+  assert.equal(first.run.baselineAuditId, null);
+  assert.equal(first.run.summary?.new, 0);
+  assert.equal(first.run.summary?.sitemap, 2);
+  assert.ok(inState(first, "open").includes("html_lang_missing#/guide"));
+  assert.equal(inState(first, "open").length, first.findings.length, "첫 감사는 모두 남아 있는 문제다");
+  assert.match(notices[0]!, /완료.*\n.*비교할 지난 감사 없음/);
+  assert.ok(notices[0]!.includes(`<${BASE}/hygiene?site=${siteId}&id=${firstId}|`), notices[0]);
+  const preview = await call<HygienePreview>("GET", `/api/v1/hygiene-runs/${firstId}/preview`, READ);
+  assert.equal(preview.json.cards.find((c) => c.path === "/guide")?.image, "missing");
+  console.log(`✓ 위생 감사 ${firstId}: 첫 감사는 비교하지 않고 알림을 보냄`);
+
+  const guide = SITE_PAGES["/guide"]!;
+  guide[1] = guide[1].replace(/<meta name="description"[^>]*>/, "").replace("<html>", '<html lang="ko">');
+  const second = await hygieneDone(await requestAudit());
+  assert.equal(second.run.baselineAuditId, firstId);
+  assert.deepEqual(inState(second, "new"), ["desc_missing#/guide"]);
+  assert.deepEqual(inState(second, "resolved"), ["desc_width_short#/guide", "html_lang_missing#/guide"]);
+  console.log("✓ 새로 생긴 문제와 해소된 문제를 가림");
+
+  faults["/guide"] = "drop";
+  const partial = await hygieneDone(await requestAudit());
+  assert.equal(partial.run.status, "partial");
+  assert.equal(partial.run.summary?.unjudged, 1);
+  assert.equal(partial.run.summary?.resolved, 0, "못 읽은 페이지의 문제를 해소로 세면 안 된다");
+  // 수정일은 사이트맵만으로 판정하므로 페이지를 못 읽어도 보류하지 않는다.
+  assert.deepEqual(
+    inState(partial, "carried"),
+    inState(first, "open").filter((id) => id.endsWith("#/guide") && id !== "sitemap_lastmod_missing#/guide"),
+  );
+  delete faults["/guide"];
+  console.log("✓ 못 읽은 페이지의 지난 문제는 보류");
+
+  faults["/sitemap.xml"] = 500;
+  const failed = await hygieneDone(await requestAudit());
+  assert.equal(failed.run.status, "failed");
+  assert.match(failed.run.error ?? "", /사이트맵을 읽지 못했습니다: \/sitemap\.xml \(HTTP 500\)/);
+  assert.equal(failed.run.summary, null);
+  assert.deepEqual(failed.findings, []);
+  assert.match(notices.at(-1)!, /실패.*\n이유: 사이트맵을 읽지 못했습니다/);
+  // 결과의 latest 는 실패도 보여 주고, 미리보기의 latest 는 판정이 끝난 감사만 본다.
+  assert.equal((await call<HygieneReport>("GET", "/api/v1/hygiene-runs/latest", READ)).json.run.auditId, failed.run.auditId);
+  assert.equal((await call<HygienePreview>("GET", "/api/v1/hygiene-runs/latest/preview", READ)).json.auditId, partial.run.auditId);
+  assert.equal((await call("GET", `/api/v1/hygiene-runs/${failed.run.auditId}/preview`, READ)).status, 404);
+  delete faults["/sitemap.xml"];
+  const afterFailure = await hygieneDone(await requestAudit());
+  assert.equal(afterFailure.run.baselineAuditId, partial.run.baselineAuditId, "실패한 감사는 비교 기준이 되지 않는다");
+  assert.deepEqual(inState(afterFailure, "new"), inState(second, "new"));
+  assert.deepEqual(inState(afterFailure, "resolved"), inState(second, "resolved"));
+  console.log("✓ 사이트맵을 못 읽으면 실패로 남기고 알리며, 다음 감사의 비교에서 뺌");
+
+  await run("pnpm", ["cli", "rejudge-geo", String(second.run.auditId)]);
+  assert.deepEqual((await call<HygieneReport>("GET", `/api/v1/hygiene-runs/${second.run.auditId}`, READ)).json, second);
+  console.log("✓ 다시 판정해도 결과가 같음");
+
+  const exception = { rule: "*", path: "/private/**", reason: "손님에게 열지 않는 페이지" };
+  assert.equal((await call("POST", "/api/v1/hygiene-exceptions", READ, exception)).status, 403);
+  for (const wrong of [{ rule: "no_such_rule" }, { path: "private" }, { reason: " " }, { until: "" }, { until: "2026-02-30" }, { until: "0000-01-01" }, { until: "2020-01-01" }, { rule: "sitemap_size_drop" }, { rule: "title_missing", path: "@site" }, { path: "/a\0" }, { reason: "의\0도" }]) {
+    assert.equal((await call("POST", "/api/v1/hygiene-exceptions", WRITE, { ...exception, ...wrong })).status, 400, JSON.stringify(wrong));
+  }
+  assert.equal((await call("GET", "/api/v1/hygiene-runs/99999999999", READ)).status, 400);
+  assert.equal((await call("PATCH", "/api/v1/settings", WRITE, { auditWebhookUrl: `${SITE}/other` })).status, 400);
+  const added = await call<HygieneExceptionOut>("POST", "/api/v1/hygiene-exceptions", WRITE, exception);
+  assert.equal(added.status, 201);
+  // 48시간 넘게 앞선 감사가 생기면 가장 오래된 감사가 아니라 그것과 견준다. 그 감사가 보류한 문제도 이어받는다.
+  const db = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await db`update hygiene_runs set started_at = now() - interval '3 days' where audit_id = ${partial.run.auditId}`;
+  await db.end();
+  const excepted = await hygieneDone(await requestAudit());
+  assert.equal(excepted.run.baselineAuditId, partial.run.auditId);
+  assert.deepEqual(inState(excepted, "resolved"), inState(second, "resolved"));
+  // 비교 기준이 /guide 를 못 받았으므로, 거기서 나온 문제가 새로 생겼다고 말하지 않는다.
+  assert.deepEqual(inState(excepted, "new"), []);
+  assert.ok(inState(excepted, "open").includes("desc_missing#/guide"));
+  const hidden = inState(excepted, "newly_suppressed");
+  assert.ok(hidden.length > 0);
+  assert.deepEqual(hidden, inState(first, "open").filter((id) => id.endsWith("#/private/plan")));
+  assert.deepEqual(excepted.run.summary?.exceptionHits, [{ id: added.json.id, hits: hidden.length }]);
+  console.log("✓ 예외 권한·입력 검사와 적용, 48시간 비교 기준");
+
+  for (const [path, text] of [[`/hygiene?site=${siteId}&id=${second.run.auditId}&all=1`, "/guide"], [`/preview?site=${siteId}`, "이미지 없음"], [`/hygiene?site=${siteId}&id=99999999999`, "이 사이트에는 #99999999999 감사가 없습니다"], [`/preview?site=${siteId}&id=99999`, "이 사이트에는 #99999 감사가 없습니다"]] as const) {
+    const res = await fetch(BASE + path);
+    assert.equal(res.status, 200, path);
+    assert.ok((await res.text()).includes(text), `${path} 에 "${text}" 가 없음`);
+  }
+  assert.equal(notices.length, 6, "감사마다 한 번씩 알린다");
+  console.log("✓ 위생 감사·공유 미리보기 화면");
+
+  // 사이트 진단을 마치고 위생 감사로 넘어가기 직전에 worker 가 죽은 모양을 만든다.
+  faults["/robots.txt"] = "hang";
+  const orphaned = await requestAudit();
+  await waitFor("진단 중에 미리 만든 위생 감사 줄", async () => {
+    const [audits, hygiene] = await Promise.all([
+      call<{ audits: AuditRow[] }>("GET", "/api/v1/site-audits", READ),
+      call<{ runs: HygieneRunOut[] }>("GET", "/api/v1/hygiene-runs", READ),
+    ]);
+    const running = audits.json.audits.find((x) => x.id === orphaned)?.status === "running";
+    return running && hygiene.json.runs.find((x) => x.auditId === orphaned)?.status === "running" ? true : undefined;
+  }, 9);
+  assert.ok((await (await fetch(`${BASE}/preview?site=${siteId}&id=${orphaned}`)).text()).includes("감사가 도는 중입니다"), "도는 감사의 미리보기를 실패라고 하면 안 된다");
+  await stop(worker, "SIGKILL");
+  delete faults["/robots.txt"];
+  const db2 = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await db2`update site_audits set status = 'ok', finished_at = now() where id = ${orphaned}`;
+  await db2.end();
+  const restarted = start("worker", "pnpm", ["worker"]);
+  const interrupted = await hygieneDone(orphaned);
+  assert.equal(interrupted.run.status, "failed");
+  assert.match(interrupted.run.error ?? "", /worker 재시작으로 중단됨/);
+  assert.equal(notices.length, 7);
+  console.log("✓ 진단과 위생 감사 사이에 worker 가 죽어도 실패로 남기고 알림");
+
+  // 판정은 끝났는데 알림을 보내다가 worker 가 죽은 경우. 웹훅 없이 끝난 옛 감사는 다시 보내지 않는다.
+  faults["/hook"] = "hang";
+  const unsent = await requestAudit();
+  await waitFor("알림을 보내는 중인 위생 감사", async () => {
+    const row = (await call<{ runs: HygieneRunOut[] }>("GET", "/api/v1/hygiene-runs", READ)).json.runs.find((x) => x.auditId === unsent);
+    return row && row.status !== "running" ? row : undefined;
+  });
+  await stop(restarted, "SIGKILL");
+  delete faults["/hook"];
+  assert.equal((await call<HygieneReport>("GET", `/api/v1/hygiene-runs/${unsent}`, READ)).json.run.notifyError, NOTICE_PENDING);
+  const db3 = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await db3`update hygiene_runs set notified_at = null where audit_id = ${firstId}`;
+  await db3.end();
+  const again = start("worker", "pnpm", ["worker"]);
+  const sent = await hygieneDone(unsent);
+  assert.ok(sent.run.notifiedAt);
+  assert.equal(sent.run.notifyError, null);
+  assert.equal(notices.length, 8);
+  assert.ok(notices[7]!.includes(`id=${unsent}|`), notices[7]);
+  console.log("✓ 알림을 보내기 전에 worker 가 죽으면 다시 시작할 때 보냄");
+
+  await stop(again, "SIGTERM");
+  start("worker", "pnpm", ["worker"], { AUDIT_HYGIENE_MAX_PAGES: "0" });
+  // 진단은 하나씩 처리하므로, 뒤의 진단이 끝났으면 앞 진단의 위생 감사 차례는 이미 지나갔다.
+  const off = [await requestAudit(), await requestAudit()];
+  await waitFor("위생 감사를 끈 진단 완료", async () => {
+    const r = await call<{ audits: AuditRow[] }>("GET", "/api/v1/site-audits", READ);
+    return r.json.audits.find((x) => x.id === off[1])?.finishedAt ?? undefined;
+  });
+  assert.equal((await call("GET", `/api/v1/hygiene-runs/${off[0]}`, READ)).status, 404);
+  assert.equal(notices.length, 8);
+  console.log("✓ AUDIT_HYGIENE_MAX_PAGES=0 이면 위생 감사를 돌리지 않음");
+}
 
 async function main() {
   await run("pnpm", ["db:migrate"]);
@@ -120,7 +320,7 @@ async function main() {
 
   start("fake-ai", "pnpm", ["exec", "tsx", "scripts/fake-ai-server.ts"]);
   start("web", "pnpm", ["exec", "next", "start", "-p", String(WEB_PORT)]);
-  start("worker", "pnpm", ["worker"]);
+  const worker = start("worker", "pnpm", ["worker"]);
 
   await waitFor("web 상태 확인", async () => {
     const r = await call<{ ok: boolean }>("GET", "/api/health", null);
@@ -197,7 +397,11 @@ async function main() {
   // 가짜 AI 답이 인용한 www.acme.test 페이지는 실제로 없는 주소라 연결 실패로 partial 이어야 한다.
   const ownId = (own.json as { id: number }).id;
   assert.equal((await call("PATCH", `/api/v1/brands/${ownId}`, WRITE, { domains: ["acme.test", "127.0.0.1"] })).status, 200);
+  const siteId = ov.json.period.siteId;
+  const patched = await call<SiteOut>("PATCH", `/api/v1/sites/${siteId}`, WRITE, { url: SITE, lang: "KO" });
+  assert.equal(patched.json.lang, "ko");
   assert.equal((await call("GET", "/api/v1/site-audits/latest", READ)).status, 404);
+  assert.equal((await call("GET", "/api/v1/hygiene-runs/latest", READ)).status, 404);
   assert.equal((await call("POST", "/api/v1/site-audits", READ)).status, 403);
   const audit = await call<{ id: number }>("POST", "/api/v1/site-audits", WRITE);
   assert.equal(audit.status, 200);
@@ -221,7 +425,12 @@ async function main() {
   assert.ok(report.json.seo.passRate !== null && report.json.seo.counts.fail > 0, "SEO 통과율은 따로 나와야 한다");
   assert.ok(report.json.pages.some((p) => p.cited && p.error), "인용된 자사 페이지를 먼저 읽고 실패를 남겨야 한다");
   assert.ok(report.json.passRate !== null && report.json.passRate > 0 && report.json.passRate < 1, `통과율 ${report.json.passRate}`);
+  // 위생 감사가 생기기 전 버전으로 같은 사이트를 진단한 값. 위생 감사는 통과율을 바꾸면 안 된다.
+  assert.deepEqual(report.json.counts, { pass: 18, warn: 7, fail: 7, info: 2 });
+  assert.deepEqual(report.json.seo.counts, { pass: 4, warn: 9, fail: 4, info: 0 });
   console.log(`✓ 사이트 진단 ${auditDone.id} partial, 통과율 ${(report.json.passRate! * 100).toFixed(1)}%`);
+
+  await checkHygiene(siteId, auditDone.id, worker);
 
   for (const path of ["/api/v1/prompts", "/api/v1/tags", "/api/v1/brands", "/api/v1/domain-labels"]) {
     assert.equal((await call("GET", path, READ)).status, 200, path);
@@ -277,6 +486,14 @@ async function main() {
   assert.equal(typeOf(c2.json, "bolt.test"), "other");
   assert.equal(ov2.json.metrics.ownCitationShare, 0);
   console.log("✓ 사이트 두 개: 실행·지표·인용이 사이트별로 갈림");
+
+  // 첫 도메인이 위생 감사의 시작 주소라, 브랜드를 고쳐도 순서가 그대로여야 한다.
+  assert.equal((await call("POST", "/api/v1/brands", WRITE, { site: site2, name: "에이크미 몰", isOwn: true, domains: ["mall.acme.test"] })).status, 201);
+  const ownDomains = await loadOwnDomains(site2);
+  assert.deepEqual(ownDomains, ["start.acme.test", "mall.acme.test"]);
+  assert.equal((await call("PATCH", `/api/v1/brands/${brands2.json.brands[0]!.id}`, WRITE, { aliases: ["ACME"] })).status, 200);
+  assert.deepEqual(await loadOwnDomains(site2), ownDomains);
+  console.log("✓ 자사 도메인 순서 유지");
   console.log("통합 테스트 통과");
 }
 

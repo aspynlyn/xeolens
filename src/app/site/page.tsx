@@ -159,6 +159,9 @@ export default async function SitePage({ searchParams }: { searchParams: SearchP
               {report.audit.error ? ` · ${report.audit.error}` : ""}
             </span>
           </p>
+          <p className="muted">
+            전체 페이지의 세부 문제는 <Link href={`/hygiene?site=${site.id}`}>위생 감사</Link>에서 봅니다
+          </p>
 
           <div className="cards stats">
             <div className="card" title="통과 / (통과 + 경고 + 실패). 참고 항목은 뺍니다">

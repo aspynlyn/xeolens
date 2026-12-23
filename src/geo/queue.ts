@@ -23,7 +23,8 @@ export async function claimNextAudit(): Promise<number | null> {
   return rows[0]?.id ?? null;
 }
 
-export async function failStaleAudits(): Promise<number> {
+/** 닫은 진단 id 목록 */
+export async function failStaleAudits(): Promise<number[]> {
   const { db } = getDb();
   const rows = await db
     .update(siteAudits)
@@ -34,7 +35,7 @@ export async function failStaleAudits(): Promise<number> {
     })
     .where(eq(siteAudits.status, "running"))
     .returning({ id: siteAudits.id });
-  return rows.length;
+  return rows.map((r) => r.id);
 }
 
 /** 정기 실행과 같은 주기로 켜진 사이트마다 진단을 넣는다. 자사 도메인이 없는 사이트는 넣지 않는다. 넣은 id 목록. */
