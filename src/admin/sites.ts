@@ -5,7 +5,7 @@ import { sites } from "../db/schema";
 import { BadRequest, parseFilter, type Filter } from "../metrics/filter";
 import type { SiteOut } from "../metrics/types";
 
-const toOut = (s: typeof sites.$inferSelect): SiteOut => ({ id: s.id, name: s.name, url: s.url, active: s.active });
+const toOut = (s: typeof sites.$inferSelect): SiteOut => ({ id: s.id, name: s.name, url: s.url, lang: s.lang, active: s.active });
 
 /** http(s) 주소만 받는다. 스킴이 없으면 https 를 붙인다. 빈 값은 null. */
 export function cleanUrl(raw: string | null | undefined): string | null {
@@ -20,6 +20,14 @@ export function cleanUrl(raw: string | null | undefined): string | null {
   }
 }
 
+/** html lang 앞부분(ko, en-us). 빈 값은 null. */
+function cleanLang(raw: string | null | undefined): string | null {
+  const s = (raw ?? "").trim().toLowerCase();
+  if (!s) return null;
+  if (!/^[a-z]{2,3}(-[a-z0-9]+)*$/.test(s)) throw new BadRequest(`lang 이 올바른 언어 코드가 아닙니다: ${s}`);
+  return s;
+}
+
 export async function listSites(): Promise<SiteOut[]> {
   const rows = await getDb().db.select().from(sites).orderBy(asc(sites.id));
   return rows.map(toOut);
@@ -30,19 +38,23 @@ export async function getSite(id: number): Promise<SiteOut | null> {
   return row ? toOut(row) : null;
 }
 
-export async function createSite(input: { name: string; url?: string | null }): Promise<SiteOut> {
+export async function createSite(input: { name: string; url?: string | null; lang?: string | null }): Promise<SiteOut> {
   const [row] = await getDb()
     .db.insert(sites)
-    .values({ name: input.name, url: cleanUrl(input.url) })
+    .values({ name: input.name, url: cleanUrl(input.url), lang: cleanLang(input.lang) })
     .returning();
   if (!row) throw new Error("사이트 저장 결과가 비었습니다.");
   return toOut(row);
 }
 
-export async function updateSite(id: number, patch: { name?: string; url?: string | null; active?: boolean }): Promise<SiteOut | null> {
+export async function updateSite(
+  id: number,
+  patch: { name?: string; url?: string | null; lang?: string | null; active?: boolean },
+): Promise<SiteOut | null> {
   const set: Partial<typeof sites.$inferInsert> = {};
   if (patch.name !== undefined) set.name = patch.name;
   if (patch.url !== undefined) set.url = cleanUrl(patch.url);
+  if (patch.lang !== undefined) set.lang = cleanLang(patch.lang);
   if (patch.active !== undefined) set.active = patch.active;
   const { db } = getDb();
   const [row] = Object.keys(set).length

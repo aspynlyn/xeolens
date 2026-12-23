@@ -1,7 +1,7 @@
 "use client";
 // 결과 메시지를 보여주는 폼. 서버 동작이 실패하면 그 이유를 그대로 띄운다.
 import { usePathname } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "./actions";
 import { SiteLink } from "./site-link";
 
@@ -15,8 +15,18 @@ export function ActionForm({
   className?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
+  const form = useRef<HTMLFormElement>(null);
+  // <form action> 에 맡기면 React 가 실패했을 때도 입력을 지운다. 직접 부르고 성공했을 때만 비운다.
+  const submit = (e: React.SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget, e.nativeEvent.submitter);
+    startTransition(() => formAction(data));
+  };
+  useEffect(() => {
+    if (state?.ok) form.current?.reset();
+  }, [state]);
   return (
-    <form action={formAction} className={className}>
+    <form ref={form} action={formAction} onSubmit={submit} className={className}>
       <fieldset disabled={pending}>{children}</fieldset>
       {state && <p className={state.ok ? "note ok" : "note err"} role="status">{state.message}</p>}
     </form>

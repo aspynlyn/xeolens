@@ -1,4 +1,6 @@
 // 화면 표시 도우미. 값이 없으면 "–" 로 보여 0 과 구분한다.
+import type { HygieneRule, HygieneSeverity } from "@/metrics/types";
+
 export const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${(v * 100).toFixed(1)}%`);
 export const num = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined ? "–" : v.toFixed(digits);
@@ -75,3 +77,43 @@ export const CHECK_HELP: Record<string, string> = {
 export const RESULT_LABEL: Record<string, string> = { pass: "통과", warn: "경고", fail: "실패", info: "참고" };
 
 export const CRAWLER_ROLE_LABEL: Record<string, string> = { search: "답변용 검색", user: "사용자 요청", training: "학습" };
+
+// 위생 감사(DESIGN.md 4-4절). 규칙이 늘면 빠진 이름이 타입 오류로 드러난다.
+export const HYGIENE_LABEL: Record<HygieneRule, string> = {
+  sitemap_size_drop: "사이트맵이 크게 줄어듦",
+  robots_txt_no_sitemap: "robots.txt 에 사이트맵 없음",
+  sitemap_url_not_200: "사이트맵 주소가 열리지 않음",
+  sitemap_url_redirect: "사이트맵 주소가 다른 곳으로 넘어감",
+  sitemap_url_disallowed: "robots.txt 가 막은 주소가 사이트맵에 있음",
+  noindex_in_sitemap: "색인 제외 페이지가 사이트맵에 있음",
+  sitemap_lastmod_missing: "사이트맵 수정일 없음",
+  sitemap_lastmod_future: "사이트맵 수정일이 미래",
+  sitemap_missing_for_linked: "사이트맵에 빠진 페이지",
+  orphan_no_inbound: "들어오는 링크 없음",
+  link_target_broken: "깨진 내부 링크",
+  link_target_redirect: "다른 곳으로 넘어가는 내부 링크",
+  title_missing: "제목 없음",
+  title_default_fallback: "첫 페이지 제목 그대로",
+  desc_missing: "설명 없음",
+  desc_default_fallback: "첫 페이지 설명 그대로",
+  title_duplicate: "제목이 다른 페이지와 같음",
+  desc_duplicate: "설명이 다른 페이지와 같음",
+  title_width_long: "제목이 김",
+  title_width_short: "제목이 짧음",
+  desc_width_long: "설명이 김",
+  desc_width_short: "설명이 짧음",
+  canonical_missing: "대표 주소 없음",
+  canonical_not_self: "대표 주소가 다른 페이지",
+  canonical_bad_host: "대표 주소가 다른 사이트",
+  canonical_to_non200: "대표 주소가 열리지 않음",
+  h1_missing: "H1 없음",
+  h1_multiple: "H1 여러 개",
+  html_lang_missing: "페이지 언어 표시 문제",
+  og_title_missing: "공유 제목·이미지 없음",
+  og_fallback_on_content: "첫 페이지 공유 제목 그대로",
+  og_image_broken: "공유 이미지가 열리지 않음",
+  structured_data_missing: "같은 틀에 있는 구조화 데이터 없음",
+};
+
+export const SEVERITY_LABEL: Record<HygieneSeverity, string> = { error: "오류", warn: "경고", info: "참고" };
+export const SEVERITY_CLASS: Record<HygieneSeverity, string> = { error: "r-fail", warn: "r-warn", info: "r-info" };

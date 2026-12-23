@@ -10,7 +10,14 @@ export const SCREEN_GROUPS = [
       { href: "/tags", label: "태그별 비교" },
     ],
   },
-  { label: "사이트", screens: [{ href: "/site", label: "사이트 진단" }] },
+  {
+    label: "사이트",
+    screens: [
+      { href: "/site", label: "사이트 진단" },
+      { href: "/hygiene", label: "위생 감사" },
+      { href: "/preview", label: "공유 미리보기" },
+    ],
+  },
   {
     label: "운영",
     screens: [

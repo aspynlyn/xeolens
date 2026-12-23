@@ -60,9 +60,10 @@ export async function saveSite(_: ActionResult, form: FormData): Promise<ActionR
   const name = text(form.get("name"));
   if (!name) return fail("사이트 이름을 입력하세요.");
   const url = text(form.get("url"));
+  const lang = text(form.get("lang"));
   return guard(async () => {
-    if (id) await updateSite(id, { name, url: url || null });
-    else await createSite({ name, url: url || null });
+    if (id) await updateSite(id, { name, url: url || null, lang: lang || null });
+    else await createSite({ name, url: url || null, lang: lang || null });
     // 사이드바 사이트 선택 상자도 새로 그린다.
     revalidatePath("/", "layout");
     return id ? "저장했습니다." : "사이트를 추가했습니다. 왼쪽 위에서 사이트를 고른 뒤 브랜드와 질문을 넣으세요.";
@@ -155,6 +156,7 @@ export async function saveRunSettings(_: ActionResult, form: FormData): Promise<
 export async function requestAudit(form: FormData): Promise<void> {
   await enqueueAudit("manual", await siteFromForm(form));
   revalidatePath("/site");
+  revalidatePath("/hygiene");
 }
 
 /** 폼의 scope 가 all 이면 켜진 사이트 전부, 아니면 보던 사이트만 묻는다. */

@@ -167,6 +167,7 @@ main > h1 {
 .q-col { min-width: 240px; }
 /* 열이 많은 표: 패널 안에서 가로로 밀어 본다(머리줄 없는 패널용) */
 .block > .table-scroll { margin: -24px; overflow-x: auto; border-radius: 8px; }
+.block > h2:first-child + .table-scroll { margin-top: -16px; }
 .table-scroll > table { margin: 0; }
 .table-scroll th:first-child, .table-scroll td:first-child { padding-left: 24px; }
 .table-scroll th:last-child, .table-scroll td:last-child { padding-right: 24px; }
@@ -195,6 +196,10 @@ p.muted, .block > p { max-width: 72ch; }
 .block > table:first-child, .panel > table:first-child { margin-top: -24px; }
 .block > table th:first-child, .block > table td:first-child, .panel > table th:first-child, .panel > table td:first-child { padding-left: 24px; }
 .block > table th:last-child, .block > table td:last-child, .panel > table th:last-child, .panel > table td:last-child { padding-right: 24px; }
+/* 접어 둔 표도 패널 끝까지 붙인다 */
+.block > details > table { width: calc(100% + 48px); margin: 8px -24px; }
+.block > details > table th:first-child, .block > details > table td:first-child { padding-left: 24px; }
+.block > details > table th:last-child, .block > details > table td:last-child { padding-right: 24px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 /* 입력과 버튼 */
@@ -222,6 +227,7 @@ button[type="submit"]:not(.link) { background: var(--fg); color: var(--bg); bord
 button[type="submit"]:not(.link):hover { opacity: 0.88; }
 button[type="submit"].secondary { background: var(--raised); color: var(--fg); border-color: var(--line); }
 button.link { height: auto; border: 0; background: none; color: var(--accent); padding: 2px 4px; }
+button.link:hover { text-decoration: underline; text-underline-offset: 3px; }
 label, .field { display: grid; gap: 4px; font-size: 13px; color: var(--fg2); }
 label input { color: var(--fg); font-size: 14px; }
 
@@ -243,6 +249,7 @@ input:focus-visible, textarea:focus-visible, .select-btn:focus-visible { outline
   margin: 0; padding: 4px; list-style: none;
   background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  max-height: 360px; overflow-y: auto;
   animation: select-in 120ms var(--ease);
 }
 .select-list:focus-visible { outline: none; }
@@ -272,9 +279,11 @@ form.inline > fieldset { flex: 1 1 auto; }
 .presets a[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 /* 입력칸·버튼 줄 바로 아래 오는 글은 한 칸 띄운다 */
+.block > table + form { margin-top: 16px; }
 form + p, form + .note, form + details, fieldset + p, fieldset + .note { margin-top: 12px; }
 summary { cursor: pointer; padding: 4px 0; }
 summary:hover { color: var(--fg); }
+.block > details > summary:hover { color: var(--accent); }
 
 .note { font-size: 13px; margin: 8px 0; color: var(--fg2); }
 .note.ok { color: var(--ok); }
@@ -290,6 +299,9 @@ summary:hover { color: var(--fg); }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--fg2); }
 .big { font-size: 32px; line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; margin: 12px 0 8px; }
 .big .small { font-size: 14px; }
+/* 숫자 여러 개를 한 줄에 두는 카드: 네 자리 숫자 셋까지 한 줄에 들어가게 카드 폭에 맞춰 줄인다 */
+.card:has(> .big.fit) { container-type: inline-size; }
+.big.fit { font-size: min(32px, 12cqi); }
 /* 화면에서 가장 중요한 숫자 하나만 포인트 색 */
 .big.key { color: var(--accent); }
 .help { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
@@ -327,7 +339,7 @@ tr.off, .off { opacity: 0.5; }
   align-items: center;
 }
 .brand-head { font-size: 12px; padding: 0 0 4px; grid-template-columns: minmax(120px, 1fr) 40px minmax(160px, 2fr) minmax(160px, 2fr) 64px 48px; }
-.site-form fieldset { grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) 64px; }
+.site-form fieldset { grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) 72px 64px; }
 .own-check { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--fg); }
 /* 넓은 화면은 머리줄에 "자사"가 있어 글자를 숨긴다 */
 .own-check span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -393,6 +405,21 @@ input.full, textarea.full { width: 100%; }
 .r-info { color: var(--muted); }
 .result { font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
 .url { min-width: 220px; word-break: break-all; }
+/* 긴 주소가 든 내용 칸이 문제 칸을 한 글자 폭으로 밀지 않게 한다 */
+.problem { min-width: 140px; }
+.detail { min-width: 220px; overflow-wrap: anywhere; }
+
+/* 공유 미리보기 */
+.previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 24px 16px; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; }
+.previews > * { min-width: 0; overflow-wrap: anywhere; }
+.serp-title { font-size: 16px; font-weight: 500; }
+.previews figure { margin: 0; }
+.share { border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.share-img { display: grid; place-items: center; aspect-ratio: 1.91; background: var(--raised); color: var(--muted); font-size: 13px; }
+.share-img img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.share-body { padding: 12px 16px; border-top: 1px solid var(--line); }
+.previews figcaption { margin-top: 8px; font-size: 13px; }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
@@ -472,6 +499,10 @@ input.full, textarea.full { width: 100%; }
   td[colspan] { display: block; text-align: left; }
   .block > table, .panel > table { width: auto; margin: 0 -16px; }
   .block > .table-scroll { margin: -16px; overflow: visible; }
+  .block > h2:first-child + .table-scroll { margin-top: -12px; }
+  .block > details > table { width: auto; margin: 0 -16px; }
+  .block > details > table td:first-child { padding: 0 0 4px; }
+  .block > details > table td:last-child { padding: 4px 0; }
   td .inline, td form.inline { justify-content: flex-end; }
   .card { padding: 16px; }
   .big { font-size: 28px; }

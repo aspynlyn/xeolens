@@ -5,6 +5,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -39,8 +40,10 @@ const createdAt = () =>
 export const sites = pgTable("sites", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   name: text("name").notNull(),
-  /** 대표 주소. 질문 추천이 읽는 곳 */
+  /** 대표 주소. 질문 추천이 읽고 위생 감사가 시작하는 곳 */
   url: text("url"),
+  /** 페이지 언어(html lang 앞부분, 예: ko). 비우면 위생 감사가 lang 이 있는지만 본다 */
+  lang: text("lang"),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
 });
@@ -225,3 +228,83 @@ export const auditFindings = pgTable(
     index("audit_findings_audit_idx").on(t.auditId, t.check),
   ],
 );
+
+export const HYGIENE_STATUSES = ["running", "ok", "partial", "failed"] as const;
+export const HYGIENE_STATES = ["new", "open", "carried", "resolved", "suppressed", "newly_suppressed"] as const;
+
+// 위생 감사(DESIGN.md 4-4절). 사이트 진단 한 번에 한 줄. GEO·SEO 판정과 표를 나눠 통과율이 섞이지 않게 한다.
+export const hygieneRuns = pgTable(
+  "hygiene_runs",
+  {
+    auditId: integer("audit_id").primaryKey().references(() => siteAudits.id),
+    status: text("status").notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    error: text("error"),
+    /** 감사한 주소(origin). 달라지면 비교하지 않는다 */
+    base: text("base"),
+    homePath: text("home_path"),
+    /** 비교한 지난 감사. 다시 판정해도 같은 결과가 나오게 남긴다 */
+    baselineAuditId: integer("baseline_audit_id").references(() => siteAudits.id),
+    rulesVersion: integer("rules_version").notNull().default(0),
+    /** 크롤 단위 사실(HygieneCrawl) */
+    crawl: jsonb("crawl"),
+    /** 판정 요약(HygieneSummary). 실패한 감사는 null */
+    summary: jsonb("summary"),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+    notifyError: text("notify_error"),
+  },
+  () => [check("hygiene_runs_status_check", inList("status", HYGIENE_STATUSES))],
+);
+
+export const hygienePages = pgTable(
+  "hygiene_pages",
+  {
+    auditId: integer("audit_id").notNull().references(() => siteAudits.id),
+    /** 비교 키. 끝 슬래시를 뗀 경로(쿼리는 ?page=N 만) */
+    path: text("path").notNull(),
+    /** 실제로 요청한 주소 */
+    url: text("url").notNull(),
+    /** 1 = 사이트맵, 2 = 사이트맵에 없는 내부 링크 대상 */
+    pass: integer("pass").notNull(),
+    lastmod: text("lastmod"),
+    statusCode: integer("status_code"),
+    redirectUrl: text("redirect_url"),
+    /** 응답을 못 받았으면 이유. 429 도 여기 남는다 */
+    error: text("error"),
+    skippedByRobots: boolean("skipped_by_robots").notNull().default(false),
+    facts: jsonb("facts"),
+  },
+  (t) => [primaryKey({ columns: [t.auditId, t.path] })],
+);
+
+export const hygieneFindings = pgTable(
+  "hygiene_findings",
+  {
+    auditId: integer("audit_id").notNull().references(() => siteAudits.id),
+    rule: text("rule").notNull(),
+    /** 페이지 경로, 사이트 단위면 @site */
+    scope: text("scope").notNull(),
+    template: text("template").notNull(),
+    state: text("state").notNull(),
+    detail: text("detail"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.auditId, t.rule, t.scope] }),
+    check("hygiene_findings_state_check", inList("state", HYGIENE_STATES)),
+  ],
+);
+
+// 지우지 않고 active=false 로 끈다.
+export const hygieneExceptions = pgTable("hygiene_exceptions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  siteId: siteId(),
+  /** 규칙 id 또는 * */
+  rule: text("rule").notNull(),
+  path: text("path").notNull(),
+  reason: text("reason").notNull(),
+  /** 이 날까지 적용(포함) */
+  until: date("until"),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});

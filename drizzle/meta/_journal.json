@@ -57,6 +57,13 @@
       "when": 1796964236413,
       "tag": "0007_site_views",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797837206604,
+      "tag": "0008_hygiene",
+      "breakpoints": true
     }
   ]
 }

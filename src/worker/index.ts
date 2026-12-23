@@ -2,9 +2,11 @@
 // - 주기마다 정기 실행이 밀렸는지 보고 queued 로 넣는다(SCHEDULE_INTERVAL_HOURS=0 이면 끈다).
 //   SCHEDULE_HOUR 를 주면 그 시각(TZ 기준) 이후에만 넣는다.
 // - queued 실행을 하나씩 가져가 처리한다.
-// - 사이트 진단(site_audits)도 같은 주기로 넣고 실행 다음에 하나씩 처리한다.
+// - 사이트 진단(site_audits)도 같은 주기로 넣고 실행 다음에 하나씩 처리한다. 진단이 끝나면 위생 감사가 이어서 돈다.
 import { getDb } from "../db/client";
 import { executeAudit } from "../geo/audit";
+import { notifyHygiene } from "../geo/hygiene/notify";
+import { closeInterrupted, executeHygiene, reserveHygiene, unsentNotices } from "../geo/hygiene/run";
 import { claimNextAudit, enqueueScheduledAuditsIfDue, failStaleAudits } from "../geo/queue";
 import { claimNextRun, enqueueScheduledIfDue, failStaleRuns } from "../runner/queue";
 import { executeRun } from "../runner/run";
@@ -25,7 +27,9 @@ async function tick() {
     await executeRun(id);
   }
   for (let id = await claimNextAudit(); id !== null && !stopping; id = await claimNextAudit()) {
+    await reserveHygiene(id);
     await executeAudit(id);
+    await executeHygiene(id);
   }
 }
 
@@ -35,7 +39,9 @@ async function main() {
   const stale = await failStaleRuns();
   if (stale) console.log(`[worker] 중단된 실행 ${stale}개를 failed 로 닫음`);
   const staleAudits = await failStaleAudits();
-  if (staleAudits) console.log(`[worker] 중단된 사이트 진단 ${staleAudits}개를 failed 로 닫음`);
+  if (staleAudits.length) console.log(`[worker] 중단된 사이트 진단 ${staleAudits.length}개를 failed 로 닫음`);
+  await closeInterrupted(staleAudits);
+  for (const id of await unsentNotices()) await notifyHygiene(id);
   console.log(`[worker] 시작. ${POLL_MS / 1000}초마다 확인`);
 
   const shutdown = () => {
