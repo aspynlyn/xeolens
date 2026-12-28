@@ -12,13 +12,15 @@ const ASSET_RE =
 /** 헤더가 없으면 HTML 로 본다 */
 export const isHtml = (contentType: string | null) => !contentType || contentType.toLowerCase().includes("html");
 
-function linksOf(tags: readonly Tag[], pageUrl: string, base: string, inSitemap: (path: string) => boolean): string[] {
+function linksOf(tags: readonly Tag[], pageUrl: string, base: string, inSitemap: (path: string) => boolean, onLink: (path: string, search: string) => void): string[] {
   const out = new Set<string>();
   for (const { name, attrs } of tags) {
     const href = name === "a" ? attrs.get("href")?.trim() : undefined;
     if (href === undefined || /^(#|mailto:|tel:|javascript:)/i.test(href)) continue;
     const path = toPath(href, pageUrl, base);
-    if (path && (!ASSET_RE.test(path) || inSitemap(path))) out.add(path);
+    if (!path || (ASSET_RE.test(path) && !inSitemap(path))) continue;
+    out.add(path);
+    onLink(path, new URL(href, pageUrl).search);
   }
   return [...out].sort();
 }
@@ -60,6 +62,8 @@ export function extractHygieneFacts(
   withLinks: boolean,
   /** 사이트맵에 있는 주소로 가는 링크는 파일처럼 생겨도 센다 */
   inSitemap: (path: string) => boolean = () => false,
+  /** links 에 담는 경로에서는 쿼리를 떼므로, 링크에 적힌 쿼리는 이리로 알린다 */
+  onLink: (path: string, search: string) => void = () => {},
 ): HygieneFacts {
   const body = isHtml(headers.contentType) ? html : "";
   const all = tagsOf(body);
@@ -103,6 +107,6 @@ export function extractHygieneFacts(
     h1Count: tags.filter((t) => t.name === "h1").length,
     lang: tags.find((t) => t.name === "html")?.attrs.get("lang")?.trim() ?? "",
     ldTypes: ldTypesOf(tags),
-    links: withLinks ? linksOf(all, pageUrl, base, inSitemap) : [],
+    links: withLinks ? linksOf(all, pageUrl, base, inSitemap, onLink) : [],
   };
 }
