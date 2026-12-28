@@ -162,14 +162,28 @@ export async function crawlSite(o: {
   /** 비교 키 → 링크에 적힌 경로들(끝 슬래시만 다르다) */
   const linked = new Map<string, Set<string>>();
   const images = new Set<string>();
+  /** 링크에 적힌 경로 → 요청할 때 붙일 쿼리. 쿼리 없는 링크가 있으면 빈 문자열이고, 여럿이면 글자 순서로 앞선 것. robots.txt 가 막은 것은 다른 것이 없을 때만 */
+  const queries = new Map<string, string>();
+  const noteQuery = (path: string, search: string) => {
+    const known = queries.get(path);
+    const open = (q: string) => isAllowed(robots, SELF_AGENT, path + q);
+    if (known === undefined || (open(search) === open(known) ? search < known : open(search))) queries.set(path, search);
+  };
+  /** 비교는 쿼리를 뗀 경로로 하지만 요청은 적힌 주소 그대로 한다. 쿼리가 있어야만 열리는 페이지가 있다 */
+  const asWritten = (path: string) => {
+    if (path.includes("?")) return path;
+    const entry = entries.get(keyOf(path));
+    return path + (entry?.path === path ? entry.search : (queries.get(path) ?? ""));
+  };
 
   async function read(path: string, pass: 1 | 2, lastmod: string | null): Promise<HygienePage> {
     const url = base + path;
     const page: HygienePage = {
       path: keyOf(path), url, pass, lastmod, statusCode: null, redirectUrl: null, error: null, skippedByRobots: false, facts: null,
     };
-    if (!isAllowed(robots, SELF_AGENT, path)) return { ...page, skippedByRobots: true };
-    const r = await get(url, wait, "manual");
+    const written = asWritten(path);
+    if (!isAllowed(robots, SELF_AGENT, written)) return { ...page, skippedByRobots: true };
+    const r = await get(base + written, wait, "manual");
     await wait(0);
     page.statusCode = r.status;
     if (r.status !== null && r.status >= 300 && r.status < 400 && r.location) page.redirectUrl = URL.parse(r.location, url)?.href ?? null;
@@ -178,7 +192,7 @@ export async function crawlSite(o: {
     else if (r.truncated && isHtml(r.contentType)) page.error = "본문이 10MB 를 넘어 잘림";
     else {
       try {
-        page.facts = extractHygieneFacts(url, r.body ?? "", { contentType: r.contentType, xRobotsTag: r.xRobotsTag }, base, !hidesContent(r.status), (to) => entries.has(keyOf(to)));
+        page.facts = extractHygieneFacts(url, r.body ?? "", { contentType: r.contentType, xRobotsTag: r.xRobotsTag }, base, !hidesContent(r.status), (to) => entries.has(keyOf(to)), pass === 1 ? noteQuery : undefined);
         // 2차 페이지의 링크는 따라가지 않는다. 그 대상을 이번에 못 봤다는 것만 판정이 알 수 있게 적어 둔다.
         if (pass === 2) page.facts = { ...page.facts, links: [], unfollowed: page.facts.links };
       } catch {
@@ -217,8 +231,10 @@ export async function crawlSite(o: {
       const next = page.redirectUrl && toPath(page.redirectUrl, page.redirectUrl, base);
       // 끝 슬래시만 다른 모양은 없는 것과 하나 붙은 것뿐이다. 슬래시를 계속 붙이는 리다이렉트를 끝없이 따라가지 않는다.
       if (!next || keyOf(next) !== page.path || next.split("?")[0]!.endsWith("//")) continue;
-      if (allowed(next)) queue.push(next);
-      else f.blocked = true;
+      if (allowed(next)) {
+        noteQuery(next, new URL(page.redirectUrl!).search);
+        queue.push(next);
+      } else f.blocked = true;
     }
   }
 

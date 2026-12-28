@@ -1,4 +1,4 @@
-// 주소를 비교용 경로로 바꾼다. 쿼리는 ?page=N 만 남기고, 다른 사이트면 null.
+// 주소를 비교용 경로로 바꾼다. 쿼리는 ?page=N 만 남기고, 다른 사이트면 null. 요청할 주소가 아니다(crawl.ts 의 asWritten).
 export function toPath(raw: string, pageUrl: string, base: string): string | null {
   let u: URL;
   try { u = new URL(raw, pageUrl); } catch { return null; }

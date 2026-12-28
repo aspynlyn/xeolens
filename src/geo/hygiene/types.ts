@@ -14,7 +14,7 @@ export type HygieneFacts = {
   h1Count: number;
   lang: string;
   ldTypes: string[];
-  /** 1차 페이지의 내부 링크(요청 경로, 끝 슬래시 그대로). 2차는 빈 배열 */
+  /** 1차 페이지의 내부 링크(쿼리를 뗀 경로, 끝 슬래시 그대로). 2차는 빈 배열 */
   links: string[];
   /** 2차 페이지의 내부 링크. 따라가지 않으며, 이번에 못 본 대상을 가리는 데만 쓴다 */
   unfollowed?: string[];

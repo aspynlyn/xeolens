@@ -228,19 +228,33 @@ test("크롤: 중첩된 사이트맵을 따라가고 1차 뒤에 링크 대상�
   routes["/pages.xml"] = sitemap("/faq/", "/faq", "/", "/view?id=1", "/view?id=2", "https://other.test/x", `/${"a".repeat(2001)}`);
   routes["/"] = html(`<a href="/new/">1</a><a href="/new">2</a><a href="/private/x">3</a><a href="/faq">4</a><a href="/${"b".repeat(2001)}">5</a>`);
   routes["/faq/"] = html();
-  routes["/view"] = send("", "text/html", 404);
+  routes["/view?id=1"] = html();
   routes["/new"] = html(`<a href="/deeper">6</a>`);
   const r = await crawl();
   assert.equal(r.error, null);
   assert.deepEqual(r.pages.map((p) => [p.path, p.url, p.pass]), [
     ["/", `${base}/`, 1], ["/faq", `${base}/faq/`, 1], ["/view", `${base}/view`, 1], ["/new", `${base}/new`, 2],
   ]);
-  assert.deepEqual(hits, ["/robots.txt", "/index.xml", "/nested.xml", "/pages.xml", "/", "/faq/", "/view", "/new", "/new/"]);
+  assert.deepEqual(hits, ["/robots.txt", "/index.xml", "/nested.xml", "/pages.xml", "/", "/faq/", "/view?id=1", "/new", "/new/"]);
   assert.deepEqual({ ...r.crawl, robots: null }, { robots: null, lang: "ko", images: {}, offHost: 1, merged: 1, tooLong: 2 });
   assert.deepEqual(r.page("/")!.facts!.links, ["/faq", "/new", "/new/", "/private/x"]);
   assert.deepEqual(r.page("/new")!.facts!.links, []);
-  assert.equal(r.page("/view")!.statusCode, 404);
-  assert.notEqual(r.page("/view")!.facts, null);
+  assert.equal(r.page("/view")!.statusCode, 200);
+});
+
+test("크롤: 비교는 쿼리를 뗀 경로로 하고 요청은 적힌 쿼리를 붙여 한다", async () => {
+  routes["/robots.txt"] = send("User-agent: *\nDisallow: /*?secret=", "text/plain");
+  routes["/sitemap.xml"] = sitemap("/", "/deal?cur=SKT", "/list?page=2");
+  routes["/"] = html(`<a href="/deal?cur=KT">1</a><a href="/trend?storage=512GB">2</a><a href="/trend?storage=256GB&amp;a=1">3</a>
+    <a href="/both?utm=x">4</a><a href="/both">5</a><a href="/slash?q=1">6</a><a href="/hidden?secret=1">7</a><a href="/list?page=3">8</a><a href="/some?secret=1">9</a><a href="/some?z=1">10</a>`);
+  const moved = `${base}/slash/?q=1`;
+  for (const path of ["/deal?cur=SKT", "/list?page=2", "/list?page=3", "/trend?storage=256GB&a=1", "/both", "/slash/?q=1", "/some?z=1"]) routes[path] = html();
+  routes["/slash?q=1"] = send("", "text/html", 308, { location: moved });
+  const r = await crawl();
+  assert.equal(r.error, null);
+  assert.deepEqual(hits.slice(2), ["/", "/deal?cur=SKT", "/list?page=2", "/both", "/list?page=3", "/slash?q=1", "/slash/?q=1", "/some?z=1", "/trend?storage=256GB&a=1"]);
+  assert.deepEqual(r.pages.filter((p) => p.statusCode !== 200).map((p) => [p.path, p.skippedByRobots]), [["/hidden", true]]);
+  assert.deepEqual([r.page("/deal")!.url, r.page("/trend")!.url], [`${base}/deal`, `${base}/trend`]);
 });
 
 test("크롤: 상한은 2차를 자르고, 사이트맵이 넘으면 멈춘다", async () => {
@@ -312,9 +326,9 @@ test("크롤: 사이트맵 주소가 끝 슬래시만 바꿔 넘기면 넘긴 �
   for (const p of ["/a", "/b", "/d", "/e"]) routes[p] = send("", "text/html", 308, { location: `${p}/?from=1` });
   routes["/a/"] = html(`<a href="/a">나</a><a href="/deep">4</a>`);
   // 넘기지 않아도, 링크에 적힌 모양이 열리면 그쪽을 본다
-  routes["/b/"] = routes["/c/"] = html();
-  routes["/d/"] = send("", "text/html", 503);
-  routes["/e/"] = (req) => void req.socket.destroy();
+  routes["/b/?from=1"] = routes["/c/"] = html();
+  routes["/d/?from=1"] = send("", "text/html", 503);
+  routes["/e/?from=1"] = (req) => void req.socket.destroy();
   const r = await crawl();
   assert.equal(r.error, null);
   const seen = (path: string) => {
