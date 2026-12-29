@@ -131,7 +131,7 @@ const site = createServer(async (req, res) => {
     for await (const chunk of req) body += chunk;
     if (faults[path] === "hang") return;
     const { text } = JSON.parse(body) as { text: string };
-    (text.startsWith("*AI 답변 수집") ? runNotices : notices).push(text);
+    (text.includes(" AI 답변 수집 ") ? runNotices : notices).push(text);
     return void res.writeHead(200).end();
   }
   const fault = faults[path];
@@ -185,7 +185,7 @@ async function checkHygiene(siteId: number, firstId: number, worker: ChildProces
   assert.equal(first.run.summary?.sitemap, 2);
   assert.ok(inState(first, "open").includes("html_lang_missing#/guide"));
   assert.equal(inState(first, "open").length, first.findings.length, "첫 감사는 모두 남아 있는 문제다");
-  assert.match(notices[0]!, /완료.*\n.*비교할 지난 감사 없음/);
+  assert.match(notices[0]!, /완료\*\n.*쪽 확인\n\n비교할 지난 감사 없음/);
   assert.ok(notices[0]!.includes(`<${BASE}/hygiene?site=${siteId}&id=${firstId}|`), notices[0]);
   const preview = await call<HygienePreview>("GET", `/api/v1/hygiene-runs/${firstId}/preview`, READ);
   assert.equal(preview.json.cards.find((c) => c.path === "/guide")?.image, "missing");
@@ -218,7 +218,7 @@ async function checkHygiene(siteId: number, firstId: number, worker: ChildProces
   assert.match(failed.run.error ?? "", /사이트맵을 읽지 못했습니다: \/sitemap\.xml \(HTTP 500\)/);
   assert.equal(failed.run.summary, null);
   assert.deepEqual(failed.findings, []);
-  assert.match(notices.at(-1)!, /실패.*\n이유: 사이트맵을 읽지 못했습니다/);
+  assert.match(notices.at(-1)!, /실패\*\n.*\n\n이유: 사이트맵을 읽지 못했습니다/);
   // 결과의 latest 는 실패도 보여 주고, 미리보기의 latest 는 판정이 끝난 감사만 본다.
   assert.equal((await call<HygieneReport>("GET", "/api/v1/hygiene-runs/latest", READ)).json.run.auditId, failed.run.auditId);
   assert.equal((await call<HygienePreview>("GET", "/api/v1/hygiene-runs/latest/preview", READ)).json.auditId, partial.run.auditId);
@@ -379,7 +379,7 @@ async function main() {
   console.log(`✓ 실행 ${done.id} partial (8건 중 4건 실패)`);
   assert.ok(done.notifiedAt && done.notifyError === null);
   assert.equal(runNotices.length, 1);
-  assert.match(runNotices[0]!, /일부 실패\*\n호출 8\/8\n메모: 실패 4\/8회\n\n.*답변 4개 · 실패 4개, 불완전 · 표본 적음 · 비교할 지난 수집 없음\n노출률 75\.0% · /);
+  assert.match(runNotices[0]!, /일부 실패\*\n.*\n메모: 실패 4\/8회\n\n.*\(답변 4개\)\n🔴 실패 4개, 불완전\n🟡 표본 적음\n⚪ 비교할 지난 수집 없음\n• 노출률: 75\.0%\n/);
   console.log("✓ 실행 결과 알림");
 
   const ov = await call<Overview>("GET", "/api/v1/overview", READ);
@@ -468,7 +468,7 @@ async function main() {
   assert.equal(done2.plannedCalls, 4, "두 번째 사이트 질문 1개 x 플랫폼 4곳만 묻는다");
   assert.equal(done2.status, "ok");
 
-  assert.match(runNotices[1]!, /완료\*\n호출 4\/4\n\n\*창업\* · 답변 4개 · 표본 적음 · 비교할 지난 수집 없음\n/, "다른 대상의 실행과 견주면 안 된다");
+  assert.match(runNotices[1]!, /완료\*\n.*\n\n\*창업\* \(답변 4개\)\n🟡 표본 적음\n⚪ 비교할 지난 수집 없음\n/, "다른 대상의 실행과 견주면 안 된다");
 
   const ov1 = await call<Overview>("GET", `/api/v1/overview?site=${site1}`, READ);
   const ov2 = await call<Overview>("GET", `/api/v1/overview?site=${site2}`, READ);
@@ -516,7 +516,7 @@ async function main() {
   start("worker", "pnpm", ["worker"]);
   assert.ok((await runDone(all.json.id)).notifiedAt);
   assert.equal(runNotices.length, 3);
-  assert.match(runNotices[2]!, /노출률 75\.0% \(변화 없음\)[^]*\*창업\* · 답변 4개 · 표본 적음 · 비교할 지난 수집 없음/);
+  assert.match(runNotices[2]!, /노출률: 75\.0% \(변화 없음\)[^]*\*창업\* \(답변 4개\)\n🟡 표본 적음\n⚪ 비교할 지난 수집 없음/);
   console.log("✓ 실행 알림을 보내기 전에 worker 가 죽으면 다시 시작할 때 보냄");
   console.log("통합 테스트 통과");
 }

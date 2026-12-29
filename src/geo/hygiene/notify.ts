@@ -29,22 +29,33 @@ export function buildNotice(
     publicUrl ? [`<${publicUrl.replace(/\/+$/, "")}/${page}?site=${run.siteId}&id=${run.auditId}|${label}>`] : [];
   const started = new Date(run.startedAt);
   const s = run.summary;
+  // 0 인 항목은 빼고 한 줄에 하나씩 적는다.
+  const present = (items: [string, number, string][]) => items.flatMap(([label, n, unit]) => (n ? [`${label} ${n.toLocaleString("ko-KR")}${unit}`] : []));
+  const [icon, label] = !s ? ["❌", "실패"] : run.status === "partial" ? ["⚠️", "일부만 확인"] : ["✅", "완료"];
   const lines = [
-    `*위생 감사 ${toDay(started)}(${"일월화수목금토"[started.getDay()]}) ${s ? "완료" : "실패"}* · ${escape(siteName)}`,
+    `*${icon} ${escape(siteName)} 위생 감사 ${label}*`,
+    `${toDay(started)}(${"일월화수목금토"[started.getDay()]})${s ? `, ${s.crawled.toLocaleString("ko-KR")}쪽 확인` : ""}`,
+    "",
   ];
   if (s) {
-    const diff = run.baselineAuditId === null ? "비교할 지난 감사 없음" : `새로 생김 ${s.new} · 해소 ${s.resolved}`;
-    lines.push(`사이트맵 ${s.sitemap} · 읽음 ${s.crawled} · ${diff}`, `오류 ${s.error} · 경고 ${s.warn} · 참고 ${s.info}`);
-    if (s.unjudged || s.skippedRules.length || s.carried || s.uncrawledLinks) {
-      const uncrawled = s.uncrawledLinks ? ` · 읽지 않은 링크 ${s.uncrawledLinks}` : "";
-      lines.push(`판정 못 함: 페이지 ${s.unjudged} · 건너뛴 규칙 ${s.skippedRules.length} · 보류 ${s.carried}${uncrawled}`);
-    }
+    if (run.baselineAuditId === null) lines.push("비교할 지난 감사 없음");
+    else lines.push(`${s.new ? `*새로 생긴 문제 ${s.new.toLocaleString("ko-KR")}개*` : "*새로 생긴 문제 없음*"}${s.resolved ? `, 해소 ${s.resolved.toLocaleString("ko-KR")}개` : ""}`);
+    const problems = present([["🔴 오류", s.error, "개"], ["🟡 경고", s.warn, "개"], ["🔵 참고", s.info, "개"]]);
+    lines.push(...(problems.length ? ["지금 있는 문제", ...problems] : ["지금 있는 문제 없음"]));
+    const unknown = present([
+      ["페이지", s.unjudged, "쪽"],
+      ["규칙", s.skippedRules.length, "개"],
+      ["보류한 문제", s.carried, "개"],
+      ["읽지 않은 링크", s.uncrawledLinks, "개"],
+    ]);
+    if (unknown.length) lines.push("", `⚪ 판정 못 함: ${unknown.join(", ")}`);
+    if (preview?.missingImages) lines.push("", `🖼️ 공유 이미지 없는 카드 ${preview.missingImages}장`);
   } else {
     lines.push(`이유: ${escape(run.error ?? "알 수 없음")}`);
   }
-  lines.push(...link("hygiene", "리포트 열기"), "", "*공유 미리보기*");
-  if (preview) lines.push(`카드 ${preview.cards}장 · 이미지 없음 ${preview.missingImages}장`, ...link("preview", "미리보기 열기"));
-  else lines.push("이번 감사가 실패해 갱신하지 않음");
+  if (!preview) lines.push("", "공유 미리보기는 갱신하지 않음");
+  const links = [...link("hygiene", "리포트 열기"), ...(preview ? link("preview", "공유 미리보기 열기") : [])];
+  if (links.length) lines.push("", ...links);
   return lines.join("\n");
 }
 

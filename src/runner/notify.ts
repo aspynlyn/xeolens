@@ -12,11 +12,14 @@ import type { Metrics, Sample } from "../metrics/types";
 type Run = Pick<typeof runs.$inferSelect, "status" | "startedAt" | "finishedAt" | "error" | "plannedCalls" | "doneCalls">;
 export type SiteResult = { siteId: number; name: string; sample: Sample; metrics: Metrics; previous: Metrics | null };
 
+const STATUS_ICON: Record<string, string> = { ok: "✅", partial: "⚠️", failed: "❌" };
+
 export function buildRunNotice(run: Run, results: SiteResult[], publicUrl: string | null): string {
   const lines = [
-    `*AI 답변 수집 ${toDay(run.startedAt)}(${"일월화수목금토"[run.startedAt.getDay()]}) ${STATUS_LABEL[run.status]}*`,
-    `호출 ${run.doneCalls}/${run.plannedCalls}`,
+    `*${STATUS_ICON[run.status] ?? ""} AI 답변 수집 ${STATUS_LABEL[run.status]}*`,
+    `${toDay(run.startedAt)}(${"일월화수목금토"[run.startedAt.getDay()]})`,
   ];
+  if (run.doneCalls !== run.plannedCalls) lines.push(`호출 ${run.plannedCalls}회 중 ${run.doneCalls}회만 끝남`);
   if (run.error) lines.push(`메모: ${escape(run.error)}`);
   for (const { siteId, name, sample, metrics: m, previous: p } of results) {
     const change = (key: "exposure" | "mentionShare" | "ownCitationShare") => {
@@ -24,12 +27,15 @@ export function buildRunNotice(run: Run, results: SiteResult[], publicUrl: strin
       return `${pct(m[key])}${d ? ` (${d})` : ""}`;
     };
     const rankBefore = p?.avgRank ? ` (지난번 ${num(p.avgRank, 2)})` : "";
-    const failed = sample.failed ? ` · 실패 ${sample.failed}개, 불완전` : "";
+    lines.push("", `*${escape(name)}* (답변 ${sample.answers}개)`);
+    if (sample.failed) lines.push(`🔴 실패 ${sample.failed}개, 불완전`);
+    if (sample.lowSample) lines.push("🟡 표본 적음");
+    if (!p) lines.push("⚪ 비교할 지난 수집 없음");
     lines.push(
-      "",
-      `*${escape(name)}* · 답변 ${sample.answers}개${failed}${sample.lowSample ? " · 표본 적음" : ""}${p ? "" : " · 비교할 지난 수집 없음"}`,
-      `노출률 ${change("exposure")} · 언급 점유율 ${change("mentionShare")}`,
-      `평균 언급 순위 ${num(m.avgRank, 2)}${rankBefore} · 자사 인용 비중 ${change("ownCitationShare")}`,
+      `• 노출률: ${change("exposure")}`,
+      `• 언급 점유율: ${change("mentionShare")}`,
+      `• 평균 언급 순위: ${num(m.avgRank, 2)}${rankBefore}`,
+      `• 자사 인용 비중: ${change("ownCitationShare")}`,
     );
     if (publicUrl) {
       const q = new URLSearchParams({ site: String(siteId), from: toDay(run.startedAt), to: toDay(run.finishedAt ?? run.startedAt) });
