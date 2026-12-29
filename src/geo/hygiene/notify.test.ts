@@ -51,9 +51,11 @@ test("알림: 0 인 항목은 빼고, 문제가 없으면 없다고 적는다", 
 test("알림: 판정하지 못한 것이 있으면 한 줄 더 적는다", () => {
   const s: HygieneSummary = { ...summary, unjudged: 2, carried: 4, skippedRules: [{ rule: "orphan_no_inbound", reason: "" }] };
   const text = buildNotice({ ...run, status: "partial", summary: s }, "에이크미", preview, null);
+  assert.match(text, /^\*⚠️ 에이크미 위생 감사 일부만 확인\*\n/);
   assert.match(text, /\n⚪ 판정 못 함: 페이지 2쪽, 규칙 1개, 보류한 문제 4개\n/);
-  const cut = buildNotice({ ...run, status: "partial", summary: { ...summary, uncrawledLinks: 7 } }, "에이크미", preview, null);
-  assert.match(cut, /\n⚪ 판정 못 함: 읽지 않은 링크 7개\n/);
+  const cut = buildNotice({ ...run, status: "partial", summary: { ...summary, crawled: 4069, uncrawledLinks: 1234 } }, "에이크미", preview, null);
+  assert.match(cut, /\n⚪ 판정 못 함: 읽지 않은 링크 1,234개\n/);
+  assert.match(cut, /, 4,069쪽 확인\n/);
 });
 
 test("알림: 견줄 감사가 없으면 새로 생김을 0 으로 적지 않는다", () => {

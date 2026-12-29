@@ -30,15 +30,16 @@ export function buildNotice(
   const started = new Date(run.startedAt);
   const s = run.summary;
   // 0 인 항목은 빼고 한 줄에 하나씩 적는다.
-  const present = (items: [string, number, string][]) => items.flatMap(([label, n, unit]) => (n ? [`${label} ${n}${unit}`] : []));
+  const present = (items: [string, number, string][]) => items.flatMap(([label, n, unit]) => (n ? [`${label} ${n.toLocaleString("ko-KR")}${unit}`] : []));
+  const [icon, label] = !s ? ["❌", "실패"] : run.status === "partial" ? ["⚠️", "일부만 확인"] : ["✅", "완료"];
   const lines = [
-    `*${s ? "✅" : "❌"} ${escape(siteName)} 위생 감사 ${s ? "완료" : "실패"}*`,
-    `${toDay(started)}(${"일월화수목금토"[started.getDay()]})${s ? `, ${s.crawled}쪽 확인` : ""}`,
+    `*${icon} ${escape(siteName)} 위생 감사 ${label}*`,
+    `${toDay(started)}(${"일월화수목금토"[started.getDay()]})${s ? `, ${s.crawled.toLocaleString("ko-KR")}쪽 확인` : ""}`,
     "",
   ];
   if (s) {
     if (run.baselineAuditId === null) lines.push("비교할 지난 감사 없음");
-    else lines.push(`${s.new ? `*새로 생긴 문제 ${s.new}개*` : "*새로 생긴 문제 없음*"}${s.resolved ? `, 해소 ${s.resolved}개` : ""}`);
+    else lines.push(`${s.new ? `*새로 생긴 문제 ${s.new.toLocaleString("ko-KR")}개*` : "*새로 생긴 문제 없음*"}${s.resolved ? `, 해소 ${s.resolved.toLocaleString("ko-KR")}개` : ""}`);
     const problems = present([["🔴 오류", s.error, "개"], ["🟡 경고", s.warn, "개"], ["🔵 참고", s.info, "개"]]);
     lines.push(...(problems.length ? ["지금 있는 문제", ...problems] : ["지금 있는 문제 없음"]));
     const unknown = present([
