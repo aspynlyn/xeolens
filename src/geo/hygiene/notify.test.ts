@@ -24,30 +24,42 @@ test("알림: 끝난 감사", () => {
   assert.equal(
     buildNotice(run, "에이크미", preview, "https://lens.acme.test/"),
     [
-      "*위생 감사 2026-12-21(월) 완료* · 에이크미",
-      "사이트맵 740 · 읽음 812 · 새로 생김 2 · 해소 5",
-      "오류 3 · 경고 12 · 참고 40",
-      "<https://lens.acme.test/hygiene?site=1&id=12|리포트 열기>",
+      "*✅ 에이크미 위생 감사 완료*",
+      "2026-12-21(월), 812쪽 확인",
       "",
-      "*공유 미리보기*",
-      "카드 24장 · 이미지 없음 2장",
-      "<https://lens.acme.test/preview?site=1&id=12|미리보기 열기>",
+      "*새로 생긴 문제 2개*, 해소 5개",
+      "지금 있는 문제",
+      "🔴 오류 3개",
+      "🟡 경고 12개",
+      "🔵 참고 40개",
+      "",
+      "🖼️ 공유 이미지 없는 카드 2장",
+      "",
+      "<https://lens.acme.test/hygiene?site=1&id=12|리포트 열기>",
+      "<https://lens.acme.test/preview?site=1&id=12|공유 미리보기 열기>",
     ].join("\n"),
   );
+});
+
+test("알림: 0 인 항목은 빼고, 문제가 없으면 없다고 적는다", () => {
+  const quiet = { ...summary, new: 0, resolved: 0, error: 0, info: 0 };
+  const text = buildNotice({ ...run, summary: quiet }, "에이크미", { cards: 4, missingImages: 0 }, null);
+  assert.equal(text, "*✅ 에이크미 위생 감사 완료*\n2026-12-21(월), 812쪽 확인\n\n*새로 생긴 문제 없음*\n지금 있는 문제\n🟡 경고 12개");
+  assert.match(buildNotice({ ...run, summary: { ...quiet, warn: 0 } }, "에이크미", preview, null), /\n지금 있는 문제 없음\n/);
 });
 
 test("알림: 판정하지 못한 것이 있으면 한 줄 더 적는다", () => {
   const s: HygieneSummary = { ...summary, unjudged: 2, carried: 4, skippedRules: [{ rule: "orphan_no_inbound", reason: "" }] };
   const text = buildNotice({ ...run, status: "partial", summary: s }, "에이크미", preview, null);
-  assert.match(text, /\n판정 못 함: 페이지 2 · 건너뛴 규칙 1 · 보류 4\n/);
+  assert.match(text, /\n⚪ 판정 못 함: 페이지 2쪽, 규칙 1개, 보류한 문제 4개\n/);
   const cut = buildNotice({ ...run, status: "partial", summary: { ...summary, uncrawledLinks: 7 } }, "에이크미", preview, null);
-  assert.match(cut, /\n판정 못 함: 페이지 0 · 건너뛴 규칙 0 · 보류 0 · 읽지 않은 링크 7\n/);
+  assert.match(cut, /\n⚪ 판정 못 함: 읽지 않은 링크 7개\n/);
 });
 
 test("알림: 견줄 감사가 없으면 새로 생김을 0 으로 적지 않는다", () => {
   const text = buildNotice({ ...run, baselineAuditId: null }, "에이크미", preview, null);
-  assert.match(text, /읽음 812 · 비교할 지난 감사 없음\n/);
-  assert.doesNotMatch(text, /새로 생김/);
+  assert.match(text, /\n비교할 지난 감사 없음\n/);
+  assert.doesNotMatch(text, /새로 생긴/);
 });
 
 test("알림: 실패한 감사는 이유를 적고 미리보기는 그대로 둔다", () => {
@@ -55,12 +67,14 @@ test("알림: 실패한 감사는 이유를 적고 미리보기는 그대로 둔
   assert.equal(
     buildNotice(failed, "A&B <볼트폰>", null, "https://lens.acme.test"),
     [
-      "*위생 감사 2026-12-21(월) 실패* · A&amp;B &lt;볼트폰&gt;",
-      "이유: 사이트맵 &lt;index&gt; &amp; 오류",
-      "<https://lens.acme.test/hygiene?site=1&id=12|리포트 열기>",
+      "*❌ A&amp;B &lt;볼트폰&gt; 위생 감사 실패*",
+      "2026-12-21(월)",
       "",
-      "*공유 미리보기*",
-      "이번 감사가 실패해 갱신하지 않음",
+      "이유: 사이트맵 &lt;index&gt; &amp; 오류",
+      "",
+      "공유 미리보기는 갱신하지 않음",
+      "",
+      "<https://lens.acme.test/hygiene?site=1&id=12|리포트 열기>",
     ].join("\n"),
   );
 });

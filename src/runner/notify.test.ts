@@ -23,13 +23,16 @@ test("실행 알림: 사이트별 지표와 지난 수집 대비 변화", () => 
   assert.equal(
     buildRunNotice(run, [acme], "https://lens.acme.test/"),
     [
-      "*AI 답변 수집 2026-12-25(금) 일부 실패*",
-      "호출 82/82",
+      "*⚠️ AI 답변 수집 일부 실패*",
+      "2026-12-25(금)",
       "메모: 실패 2/82회",
       "",
-      "*에이크미 &lt;본점&gt;* · 답변 80개 · 실패 2개, 불완전",
-      "노출률 25.0% (-5.0%p) · 언급 점유율 50.0% (변화 없음)",
-      "평균 언급 순위 1.50 (지난번 1.25) · 자사 인용 비중 –",
+      "*에이크미 &lt;본점&gt;* (답변 80개)",
+      "🔴 실패 2개, 불완전",
+      "• 노출률: 25.0% (-5.0%p)",
+      "• 언급 점유율: 50.0% (변화 없음)",
+      "• 평균 언급 순위: 1.50 (지난번 1.25)",
+      "• 자사 인용 비중: –",
       "<https://lens.acme.test/?site=1&amp;from=2026-12-25&amp;to=2026-12-25|개요 열기>",
     ].join("\n"),
   );
@@ -38,13 +41,17 @@ test("실행 알림: 사이트별 지표와 지난 수집 대비 변화", () => 
 test("실행 알림: 견줄 수집이 없거나 표본이 적으면 그렇다고 적고, PUBLIC_URL 이 없으면 링크를 뺀다", () => {
   const first = { ...acme, name: "볼트폰", sample: { answers: 4, failed: 0, lowSample: true }, previous: null };
   const text = buildRunNotice({ ...run, status: "ok", error: null }, [first], null);
-  assert.match(text, /완료\*\n호출 82\/82\n\n\*볼트폰\* · 답변 4개 · 표본 적음 · 비교할 지난 수집 없음\n노출률 25\.0% ·/);
-  assert.doesNotMatch(text, /[<>]|메모|%p/);
+  assert.match(text, /완료\*\n2026-12-25\(금\)\n\n\*볼트폰\* \(답변 4개\)\n🟡 표본 적음\n⚪ 비교할 지난 수집 없음\n• 노출률: 25\.0%\n/);
+  assert.doesNotMatch(text, /[<>]|메모|호출|%p/);
+});
+
+test("실행 알림: 호출을 다 못 했으면 몇 회에서 멈췄는지 적는다", () => {
+  assert.match(buildRunNotice({ ...run, doneCalls: 40 }, [acme], null), /\n호출 82회 중 40회만 끝남\n/);
 });
 
 test("실행 알림: 답변을 하나도 못 받고 끝난 실행도 이유를 알린다", () => {
   assert.equal(
     buildRunNotice({ ...run, status: "failed", error: "API 키가 하나도 없습니다.", plannedCalls: 0, doneCalls: 0 }, [], null),
-    "*AI 답변 수집 2026-12-25(금) 실패*\n호출 0/0\n메모: API 키가 하나도 없습니다.",
+    "*❌ AI 답변 수집 실패*\n2026-12-25(금)\n메모: API 키가 하나도 없습니다.",
   );
 });
