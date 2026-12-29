@@ -72,6 +72,7 @@ AI 답변 엔진(ChatGPT·Gemini·Perplexity·Claude)이 우리 브랜드를 얼
 - **비용 미리보기**: 설정 화면에 "1회 실행 = API 호출 몇 번"(질문 수 x 플랫폼 수 x N)을 보여준다.
 - **주기**: 기본 주 1회(`SCHEDULE_INTERVAL_HOURS`, 0 이면 끔). `SCHEDULE_HOUR`(0~23, `TZ` 기준)를 주면 간격을 일 단위로 올려 그날 그 시각 이후에 넣는다. 사람이 안 쓰는 새벽에 돌려 배포와 겹치지 않게 하려는 것이다. 마지막 실행과 날짜가 며칠 바뀌었는지로 세므로, 지난번이 늦게 돌았어도 다음은 다시 정한 시각으로 돌아온다. 켜진 질문이 없으면 정기 실행을 넣지 않는다(막 설치한 상태에서 실패 기록이 쌓이지 않게). 수동 실행 버튼도 둔다.
 - **실행 큐**: 실행 요청은 `runs` 에 `queued` 로 들어가고, worker 가 하나씩 가져가 처리한다. 정기 실행, 수동 버튼, 외부 cron(`POST /api/v1/runs`, 3단계) 모두 같은 길을 탄다. worker 가 죽어 `running` 으로 남은 실행은 다음 시작 때 `failed` 로 닫는다.
+- **알림**: `AUDIT_WEBHOOK_URL` 을 주면 실행이 끝날 때마다(실패 포함) 사이트별 지표를 한 글로 보낸다. 같은 방식(정기·수동)·같은 대상으로 답변을 받은 바로 앞 실행과 견준다. 기간이 아니라 실행 하나의 값이라 개요 화면의 7일 값과 다를 수 있다. 보내기 전에 worker 가 죽었을 때와 못 보냈을 때의 처리는 위생 감사 알림(4-4절)과 같고, 실행 기록 화면에 남는다. 오류 문구에는 답변 원문이 든 쿼리 인자를 넣지 않는다.
 - **다시 판정**: 별칭을 고친 뒤 `pnpm cli rejudge` 로 저장된 답변 전체의 언급을 다시 계산한다.
 
 ## 4. 판정 규칙 (결정적)
@@ -292,7 +293,7 @@ sites         id, name, url (대표 주소, 질문 추천이 읽고 위생 감�
 brands        id, site_id, name, is_own bool, aliases text[], domains text[], created_at
 prompts       id, site_id, text, tags text[], active bool, source ('manual'|'template'|'generated'), created_at
 runs          id, site_id (null 이면 켜진 사이트 전부), trigger ('schedule'|'manual'), status ('queued'|'running'|'ok'|'partial'|'failed'),
-              started_at, finished_at, error, planned_calls int, done_calls int
+              started_at, finished_at, error, planned_calls int, done_calls int, notified_at, notify_error
 answers       id, run_id, prompt_id, platform, model, sample_no,
               text, raw jsonb, error, latency_ms, created_at
 mentions      answer_id, brand_id, first_offset int, rank int
@@ -392,7 +393,7 @@ hygiene_exceptions id, site_id, rule, path, reason, until date, active bool, cre
 - 운영 DB 에 붙일 때: `DB_POOL_MAX` 로 연결 수를 줄이고, pgbouncer transaction 모드면 `DB_PGBOUNCER=true`(prepared statement 끔, 세션 잠금 대신 한 곳에서만 마이그레이션).
 - 포트는 `PORT`(호스트 쪽), 기본 3000. 컨테이너 안은 항상 3000.
 
-환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY`(모두 선택, UI 로도 입력 가능), `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN`, `AI_GATEWAY_PLATFORMS`(게이트웨이를 쓸 때), `AUDIT_MAX_PAGES`, `AUDIT_DELAY_MS`, `AUDIT_START_URLS`(사이트 진단), `AUDIT_HYGIENE_MAX_PAGES`, `AUDIT_WEBHOOK_URL`, `PUBLIC_URL`(위생 감사)
+환경 변수(초안): `DATABASE_URL`, `APP_SECRET`, `API_TOKEN`, `API_WRITE_TOKEN`, `PORT`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY`(모두 선택, UI 로도 입력 가능), `AI_GATEWAY_URL`, `AI_GATEWAY_TOKEN`, `AI_GATEWAY_PLATFORMS`(게이트웨이를 쓸 때), `AUDIT_MAX_PAGES`, `AUDIT_DELAY_MS`, `AUDIT_START_URLS`(사이트 진단), `AUDIT_HYGIENE_MAX_PAGES`(위생 감사), `AUDIT_WEBHOOK_URL`, `PUBLIC_URL`(실행·위생 감사 알림)
 
 - worker 는 한 번에 한 가지만 한다. 위생 감사가 도는 동안 넣은 질문 실행은 감사가 끝난 뒤 시작한다. 감사 중에 worker 가 다시 뜨면 이어 하지 않고 failed 로 닫고 알린다.
 - 지난 감사의 페이지 사실은 지우지 않는다. 페이지가 많은 사이트는 DB 크기를 지켜본다.

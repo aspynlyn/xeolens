@@ -1,3 +1,4 @@
+import { NOTICE_PENDING } from "@/geo/hygiene/notify";
 import { getRuns } from "@/metrics/queries";
 import { requestRun } from "../actions";
 import type { SearchParams } from "../filters";
@@ -63,7 +64,7 @@ export default async function RunsPage({ searchParams }: { searchParams: SearchP
                 <td className="r">
                   {r.doneCalls}/{r.plannedCalls}
                 </td>
-                <td className="small">{r.error ?? ""}</td>
+                <td className="small">{[r.error, r.notifyError && `알림 ${r.notifyError === NOTICE_PENDING ? "" : "실패: "}${r.notifyError}`].filter(Boolean).join(" · ")}</td>
               </tr>
             ))}
             {runs.length === 0 && (

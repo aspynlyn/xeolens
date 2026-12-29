@@ -2,6 +2,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { prompts, runs, sites } from "../db/schema";
+import { NOTICE_PENDING, webhookUrl } from "../geo/hygiene/notify";
 import { isScheduleDue, type Schedule } from "./schedule";
 
 /** siteId 를 주면 그 사이트 질문만, null 이면 켜진 사이트 전부를 묻는다. */
@@ -33,6 +34,7 @@ export async function failStaleRuns(): Promise<number> {
       status: "failed",
       finishedAt: new Date(),
       error: sql`coalesce(${runs.error} || ' · ', '') || 'worker 재시작으로 중단됨'`,
+      notifyError: webhookUrl() ? NOTICE_PENDING : null,
     })
     .where(eq(runs.status, "running"))
     .returning({ id: runs.id });
