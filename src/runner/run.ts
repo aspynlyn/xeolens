@@ -6,9 +6,11 @@ import { COLLECTORS } from "../collectors";
 import { CollectError, dedupeCitations, redact } from "../collectors/types";
 import { getDb } from "../db/client";
 import { answers, brands, citations, mentions, prompts, runs, sites } from "../db/schema";
+import { errorText, NOTICE_PENDING, webhookUrl } from "../geo/hygiene/notify";
 import { domainOf } from "../judge/domains";
 import { findMentions } from "../judge/mentions";
 import { loadRunConfig, type PlatformConfig } from "../settings";
+import { notifyRun } from "./notify";
 
 const CALL_TIMEOUT_MS = 120_000;
 const MAX_ATTEMPTS = 2;
@@ -22,7 +24,7 @@ function log(runId: number, msg: string) {
 
 async function finish(runId: number, status: "ok" | "partial" | "failed", error: string | null) {
   const { db } = getDb();
-  await db.update(runs).set({ status, error, finishedAt: new Date() }).where(eq(runs.id, runId));
+  await db.update(runs).set({ status, error, finishedAt: new Date(), notifyError: webhookUrl() ? NOTICE_PENDING : null }).where(eq(runs.id, runId));
   log(runId, `끝: ${status}${error ? ` (${error})` : ""}`);
 }
 
@@ -30,9 +32,9 @@ export async function executeRun(runId: number): Promise<void> {
   try {
     await executeRunInner(runId);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    await finish(runId, "failed", `실행 중단: ${msg.slice(0, 500)}`);
+    await finish(runId, "failed", `실행 중단: ${errorText(err).slice(0, 500)}`);
   }
+  await notifyRun(runId);
 }
 
 async function executeRunInner(runId: number) {

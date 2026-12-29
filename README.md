@@ -180,7 +180,7 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 - 의도한 문제는 화면의 예외에 규칙·경로·이유·기한을 넣어 숨긴다. 경로에 페이지 주소를 그대로 붙여 넣어도 된다(# 뒤와 `?page=N` 이 아닌 쿼리는 뗀다). 사이트 전체 문제(사이트맵 축소, robots.txt 의 Sitemap 줄 없음)는 경로를 `@site` 로 적는다. 지난 기한은 받지 않는다.
 - **기본으로 켜져 있고** 한 번에 2000쪽까지 읽는다. `AUDIT_DELAY_MS` 간격으로 하나씩 읽으므로 800쪽이면 15분쯤 걸린다(어림). 그동안 질문 실행은 기다린다. 끄려면 web 과 worker 둘 다에 `AUDIT_HYGIENE_MAX_PAGES=0` 을 준다(compose 는 `.env` 에 넣으면 된다).
 - **공유 미리보기** 화면은 저장된 감사에서 페이지 틀마다 한 장씩 뽑아 검색 결과와 메신저 공유 카드 모양으로 보여준다.
-- `AUDIT_WEBHOOK_URL` 을 주면 감사가 끝날 때마다 요약을 보낸다(Slack Incoming Webhook 형식). `PUBLIC_URL` 을 같이 주면 리포트 링크가 붙는다. 보내기 전에 worker 가 꺼지면 다음에 켜질 때 보낸다.
+- `AUDIT_WEBHOOK_URL` 을 주면 감사가 끝날 때마다 요약을 보낸다. 질문 실행이 끝날 때도 사이트별 지표와 지난 실행 대비 변화를 같은 주소로 보낸다(Slack Incoming Webhook 형식). `PUBLIC_URL` 을 같이 주면 리포트 링크가 붙는다. 보내기 전에 worker 가 꺼지면 다음에 켜질 때 보낸다.
 
 ## 비용
 
@@ -211,7 +211,7 @@ AI 답변이 우리 사이트를 인용하려면 크롤러가 페이지를 읽�
 | `AUDIT_DELAY_MS` | 사이트 진단에서 요청 사이 간격(ms). 기본 500 |
 | `AUDIT_START_URLS` | 사이트 진단 시작 주소(쉼표로 여럿). 첫 페이지가 루트가 아닐 때. 자사 도메인이어야 한다 |
 | `AUDIT_HYGIENE_MAX_PAGES` | 위생 감사 한 번에 읽을 최대 페이지 수. 기본 2000. 사이트맵이 이보다 크면 감사를 멈춘다. 0 이면 끈다 |
-| `AUDIT_WEBHOOK_URL` | 위생 감사 결과를 보낼 웹훅 주소(Slack Incoming Webhook 형식). 비우면 보내지 않는다. 모든 사이트가 같이 쓴다 |
+| `AUDIT_WEBHOOK_URL` | 질문 실행과 위생 감사 결과를 보낼 웹훅 주소(Slack Incoming Webhook 형식). 비우면 보내지 않는다. 모든 사이트가 같이 쓴다 |
 | `PUBLIC_URL` | 이 도구를 여는 주소(예: `https://xeolens.acme.test`). 알림에 링크를 넣을 때 쓴다 |
 | `SAMPLES_PER_PROMPT` | 질문 x 플랫폼마다 몇 번 물을지. 기본 3 |
 | `SCHEDULE_INTERVAL_HOURS` | 정기 실행 간격(시간). 기본 168(주 1회). 0 이면 끈다 |

@@ -141,6 +141,9 @@ export type RunRow = {
   plannedCalls: number;
   doneCalls: number;
   error: string | null;
+  notifiedAt: string | null;
+  /** 알림을 못 보냈으면 이유 */
+  notifyError: string | null;
 };
 
 // ---------- 설정 쓰기 API ----------

@@ -106,6 +106,14 @@ function promptExposure(f: Filter) {
     where ${where(sql, f, "v")} group by p.id, p.text`;
 }
 
+/** 실행 하나의 지표를 사이트별로. 답변이 없는 사이트는 오지 않는다. */
+export async function getRunMetrics(runId: number): Promise<{ siteId: number; sample: Sample; metrics: Metrics }[]> {
+  const { sql } = getDb();
+  const rows = await sql<(Agg & { site_id: number })[]>`
+    select site_id, ${sql.unsafe(AGG_COLUMNS)} from v_answer_flags where run_id = ${runId} group by site_id order by site_id`;
+  return rows.map((r) => ({ siteId: r.site_id, sample: toSample(r), metrics: toMetrics(r) }));
+}
+
 async function aggregate(f: Filter): Promise<Agg> {
   const { sql } = getDb();
   const [row] = await sql<Agg[]>`select ${sql.unsafe(AGG_COLUMNS)} from v_answer_flags where ${where(sql, f)}`;
@@ -347,8 +355,10 @@ export async function getRuns(limit = 50, siteId?: number): Promise<RunRow[]> {
       planned_calls: number;
       done_calls: number;
       error: string | null;
+      notified_at: Date | string | null;
+      notify_error: string | null;
     }[]
-  >`select id, site_id, trigger, status, started_at, finished_at, planned_calls, done_calls, error
+  >`select id, site_id, trigger, status, started_at, finished_at, planned_calls, done_calls, error, notified_at, notify_error
     from runs ${siteId === undefined ? sql`` : sql`where site_id is null or site_id = ${siteId}`}
     order by id desc limit ${limit}`;
   return rows.map((r) => ({
@@ -361,5 +371,7 @@ export async function getRuns(limit = 50, siteId?: number): Promise<RunRow[]> {
     plannedCalls: r.planned_calls,
     doneCalls: r.done_calls,
     error: r.error,
+    notifiedAt: r.notified_at ? asDate(r.notified_at).toISOString() : null,
+    notifyError: r.notify_error,
   }));
 }

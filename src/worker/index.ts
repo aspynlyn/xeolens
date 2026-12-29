@@ -9,6 +9,7 @@ import { notifyHygiene } from "../geo/hygiene/notify";
 import { closeInterrupted, executeHygiene, reserveHygiene, unsentNotices } from "../geo/hygiene/run";
 import { claimNextAudit, enqueueScheduledAuditsIfDue, failStaleAudits } from "../geo/queue";
 import { claimNextRun, enqueueScheduledIfDue, failStaleRuns } from "../runner/queue";
+import { notifyRun, unsentRunNotices } from "../runner/notify";
 import { executeRun } from "../runner/run";
 import { loadSchedule } from "../settings";
 
@@ -41,6 +42,7 @@ async function main() {
   const staleAudits = await failStaleAudits();
   if (staleAudits.length) console.log(`[worker] 중단된 사이트 진단 ${staleAudits.length}개를 failed 로 닫음`);
   await closeInterrupted(staleAudits);
+  for (const id of await unsentRunNotices()) await notifyRun(id);
   for (const id of await unsentNotices()) await notifyHygiene(id);
   console.log(`[worker] 시작. ${POLL_MS / 1000}초마다 확인`);
 

@@ -7,7 +7,7 @@ import { toDay } from "../../metrics/filter";
 import type { HygieneRunOut } from "../../metrics/types";
 import { getHygienePreview, getHygieneRun } from "./queries";
 
-/** 감사가 끝날 때 notify_error 에 먼저 적어 두는 값. 보내고 나면 결과로 덮는다 */
+/** 감사나 실행이 끝날 때 notify_error 에 먼저 적어 두는 값. 보내고 나면 결과로 덮는다 */
 export const NOTICE_PENDING = "아직 보내지 않음";
 export const webhookUrl = () => process.env.AUDIT_WEBHOOK_URL?.trim() || null;
 
@@ -17,7 +17,7 @@ export function errorText(err: unknown): string {
   return err.cause instanceof Error ? err.cause.message : err.message;
 }
 
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function buildNotice(
   run: HygieneRunOut,

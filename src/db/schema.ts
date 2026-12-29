@@ -88,6 +88,8 @@ export const runs = pgTable(
     error: text("error"),
     plannedCalls: integer("planned_calls").notNull().default(0),
     doneCalls: integer("done_calls").notNull().default(0),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+    notifyError: text("notify_error"),
   },
   (t) => [
     check("runs_trigger_check", inList("trigger", RUN_TRIGGERS)),

@@ -122,13 +122,16 @@ const SITE_PAGES: Record<string, [string, string]> = {
 const faults: Record<string, "drop" | "hang" | number> = {};
 /** 위생 감사 웹훅으로 받은 글 */
 const notices: string[] = [];
+/** 실행이 끝나 웹훅으로 받은 글 */
+const runNotices: string[] = [];
 const site = createServer(async (req, res) => {
   const path = (req.url ?? "/").split("?")[0]!;
   if (path === "/hook" && req.method === "POST") {
     let body = "";
     for await (const chunk of req) body += chunk;
     if (faults[path] === "hang") return;
-    notices.push((JSON.parse(body) as { text: string }).text);
+    const { text } = JSON.parse(body) as { text: string };
+    (text.startsWith("*AI 답변 수집") ? runNotices : notices).push(text);
     return void res.writeHead(200).end();
   }
   const fault = faults[path];
@@ -148,6 +151,14 @@ async function hygieneDone(id: number): Promise<HygieneReport> {
     return row && row.status !== "running" && (row.notifiedAt || (row.notifyError && row.notifyError !== NOTICE_PENDING)) ? row : undefined;
   });
   return (await call<HygieneReport>("GET", `/api/v1/hygiene-runs/${id}`, READ)).json;
+}
+
+/** 실행이 끝나 알림까지 보낼 때까지 기다린다 */
+function runDone(id: number): Promise<RunRow> {
+  return waitFor(`실행 ${id} 완료`, async () => {
+    const row = (await call<{ runs: RunRow[] }>("GET", "/api/v1/runs", READ)).json.runs.find((x) => x.id === id);
+    return row && row.status !== "queued" && row.status !== "running" && row.notifyError !== NOTICE_PENDING ? row : undefined;
+  });
 }
 
 async function requestAudit(): Promise<number> {
@@ -360,16 +371,16 @@ async function main() {
 
   const queued = await call<{ id: number }>("POST", "/api/v1/runs", WRITE);
   assert.equal(queued.status, 200);
-  const done = await waitFor("실행 완료", async () => {
-    const r = await call<{ runs: RunRow[] }>("GET", "/api/v1/runs", READ);
-    const row = r.json.runs.find((x) => x.id === queued.json.id);
-    return row && row.status !== "queued" && row.status !== "running" ? row : undefined;
-  });
+  const done = await runDone(queued.json.id);
   // 질문 2개 x 플랫폼 4곳 x 표본 1. FAIL 질문 4건이 실패해 partial 이어야 한다(실패를 숨기지 않는다).
   assert.equal(done.status, "partial", `실행 상태: ${done.status} ${done.error ?? ""}`);
   assert.equal(done.plannedCalls, 8);
   assert.equal(done.doneCalls, 8);
   console.log(`✓ 실행 ${done.id} partial (8건 중 4건 실패)`);
+  assert.ok(done.notifiedAt && done.notifyError === null);
+  assert.equal(runNotices.length, 1);
+  assert.match(runNotices[0]!, /일부 실패\*\n호출 8\/8\n메모: 실패 4\/8회\n\n.*답변 4개 · 실패 4개, 불완전 · 표본 적음 · 비교할 지난 수집 없음\n노출률 75\.0% · /);
+  console.log("✓ 실행 결과 알림");
 
   const ov = await call<Overview>("GET", "/api/v1/overview", READ);
   assert.equal(ov.status, 200);
@@ -452,14 +463,12 @@ async function main() {
   assert.equal((await call("POST", "/api/v1/prompts", WRITE, { site: site2, prompts: [{ text: "휴대폰 어디서 사요?" }] })).status, 201);
 
   const run2 = await call<{ id: number }>("POST", `/api/v1/runs?site=${site2}`, WRITE);
-  const done2 = await waitFor("두 번째 사이트 실행 완료", async () => {
-    const r = await call<{ runs: RunRow[] }>("GET", `/api/v1/runs?site=${site2}`, READ);
-    const row = r.json.runs.find((x) => x.id === run2.json.id);
-    return row && row.status !== "queued" && row.status !== "running" ? row : undefined;
-  });
+  const done2 = await runDone(run2.json.id);
   assert.equal(done2.siteId, site2);
   assert.equal(done2.plannedCalls, 4, "두 번째 사이트 질문 1개 x 플랫폼 4곳만 묻는다");
   assert.equal(done2.status, "ok");
+
+  assert.match(runNotices[1]!, /완료\*\n호출 4\/4\n\n\*창업\* · 답변 4개 · 표본 적음 · 비교할 지난 수집 없음\n/, "다른 대상의 실행과 견주면 안 된다");
 
   const ov1 = await call<Overview>("GET", `/api/v1/overview?site=${site1}`, READ);
   const ov2 = await call<Overview>("GET", `/api/v1/overview?site=${site2}`, READ);
@@ -494,6 +503,21 @@ async function main() {
   assert.equal((await call("PATCH", `/api/v1/brands/${brands2.json.brands[0]!.id}`, WRITE, { aliases: ["ACME"] })).status, 200);
   assert.deepEqual(await loadOwnDomains(site2), ownDomains);
   console.log("✓ 자사 도메인 순서 유지");
+
+  // 알림을 못 보낸 채 worker 가 죽은 실행은 다시 켤 때 보내고, 사이트마다 앞 실행과 견준다.
+  faults["/hook"] = "hang";
+  const all = await call<{ id: number }>("POST", "/api/v1/runs", WRITE);
+  await waitFor("알림을 보내는 중인 실행", async () => {
+    const row = (await call<{ runs: RunRow[] }>("GET", "/api/v1/runs", READ)).json.runs.find((x) => x.id === all.json.id);
+    return row?.finishedAt && row.notifyError === NOTICE_PENDING ? row : undefined;
+  });
+  await stop(children.at(-1)!, "SIGKILL");
+  delete faults["/hook"];
+  start("worker", "pnpm", ["worker"]);
+  assert.ok((await runDone(all.json.id)).notifiedAt);
+  assert.equal(runNotices.length, 3);
+  assert.match(runNotices[2]!, /노출률 75\.0% \(변화 없음\)[^]*\*창업\* · 답변 4개 · 표본 적음 · 비교할 지난 수집 없음/);
+  console.log("✓ 실행 알림을 보내기 전에 worker 가 죽으면 다시 시작할 때 보냄");
   console.log("통합 테스트 통과");
 }
 
